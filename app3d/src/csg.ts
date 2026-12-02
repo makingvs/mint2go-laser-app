@@ -67,6 +67,31 @@ const boxesTouch = (a: Part, b: Part): boolean => {
   return [0, 1, 2].every((k) => x.min[k] <= y.max[k] + TOUCH_TOLERANCE && y.min[k] <= x.max[k] + TOUCH_TOLERANCE);
 };
 
+/** Fertigen manifold-Körper in einen Körper vom Typ 'mesh' umwandeln (Netz im Einheitsquader, Mitte/Größe/Abstand zum Bett). */
+export function meshPart(result: Manifold): Part {
+  const out = result.getMesh();
+  const stride = out.numProp;
+  const v = out.vertProperties;
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < v.length; i += stride)
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], v[i + k]);
+      max[k] = Math.max(max[k], v[i + k]);
+    }
+  const size = [0, 1, 2].map((k) => Math.max(max[k] - min[k], 0.01));
+  const cx = (min[0] + max[0]) / 2;
+  const cy = (min[1] + max[1]) / 2;
+  const round = (x: number): number => Math.round(x * 1e5) / 1e5;
+  const pos: number[] = [];
+  for (let i = 0; i < v.length; i += stride) pos.push(round((v[i] - cx) / size[0]), round((v[i + 1] - cy) / size[1]), round((v[i + 2] - min[2]) / size[2]));
+  const mesh: TriMesh = { pos, idx: Array.from(out.triVerts) };
+  const meshId = newId();
+  putMesh(meshId, mesh);
+  const r1 = (x: number): number => Math.round(x * 1000) / 1000;
+  return { id: newId(), kind: 'mesh', meshId, x: r1(cx), y: r1(cy), z: r1(min[2]), w: r1(size[0]), d: r1(size[1]), h: r1(size[2]), rot: 0 };
+}
+
 /**
  * Vereint den gewählten Körper mit allen, die ihn (auch über andere hinweg) berühren oder überlappen.
  * Volle Körper ergeben die Summe, Löcher werden davon abgezogen. Das Ergebnis ist ein einziger Körper ('mesh').
@@ -138,32 +163,7 @@ export async function combine(selectedId: string, parts: Part[]): Promise<Combin
     const ids = group.map((p) => p.id);
     if (result.isEmpty()) return { kind: 'ok', ids, part: null };
 
-    // 3. Ergebnis in den Einheitsquader bringen: Körper mit Mitte, Größe und Abstand zum Bett
-    const out = result.getMesh();
-    const stride = out.numProp;
-    const v = out.vertProperties;
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < v.length; i += stride)
-      for (let k = 0; k < 3; k++) {
-        min[k] = Math.min(min[k], v[i + k]);
-        max[k] = Math.max(max[k], v[i + k]);
-      }
-    const size = [0, 1, 2].map((k) => Math.max(max[k] - min[k], 0.01));
-    const cx = (min[0] + max[0]) / 2;
-    const cy = (min[1] + max[1]) / 2;
-    const round = (x: number): number => Math.round(x * 1e5) / 1e5;
-    const pos: number[] = [];
-    for (let i = 0; i < v.length; i += stride) pos.push(round((v[i] - cx) / size[0]), round((v[i + 1] - cy) / size[1]), round((v[i + 2] - min[2]) / size[2]));
-    const mesh: TriMesh = { pos, idx: Array.from(out.triVerts) };
-    const meshId = newId();
-    putMesh(meshId, mesh);
-    const r1 = (x: number): number => Math.round(x * 1000) / 1000;
-    return {
-      kind: 'ok',
-      ids,
-      part: { id: newId(), kind: 'mesh', meshId, x: r1(cx), y: r1(cy), z: r1(min[2]), w: r1(size[0]), d: r1(size[1]), h: r1(size[2]), rot: 0 },
-    };
+    return { kind: 'ok', ids, part: meshPart(result) };
   } finally {
     owned.forEach((x) => x.delete());
   }

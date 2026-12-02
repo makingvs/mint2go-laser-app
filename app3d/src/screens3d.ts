@@ -109,6 +109,7 @@ export function galleryScreen(
   onOpen: (d: Design | null) => void,
   onWerkstatt?: () => void,
   onFigure?: () => void,
+  onBricks?: () => void,
 ): void {
   root.innerHTML = '';
   const screen = h('div', 'screen gallery-screen');
@@ -145,6 +146,7 @@ export function galleryScreen(
       grid.innerHTML = '';
       grid.append(button('card add-card wide', ICONS.plus, () => onOpen(null), 'Neu'));
       if (onWerkstatt) grid.append(button('card werk-entry wide', '<span class="emoji">🛠️</span><span class="cap">3D-Werkstatt</span>', onWerkstatt, '3D-Werkstatt'));
+      if (onBricks) grid.append(button('card werk-entry wide', '<span class="emoji">🧱</span><span class="cap">Klemmbausteine</span>', onBricks, 'Klemmbausteine'));
       if (onFigure) grid.append(button('card werk-entry wide', '<span class="emoji">♟️</span><span class="cap">Spielfigur</span>', onFigure, 'Spielfigur'));
       for (const d of list) {
         const card = h('div', 'card work-card');
@@ -164,6 +166,7 @@ export function galleryScreen(
           await exportParts(unpackDesign(d), settings, settings.format, !!d.figure);
         }, 'Exportieren');
         if (d.figure) card.append(h('div', 'work-badge', '♟️'));
+        if (d.bricks) card.append(h('div', 'work-badge', '🧱'));
         if (d.guide) card.append(h('div', 'work-badge' + (d.guide.done ? ' done' : ''), `${d.guide.done ? '⭐' : '🛠️'} ${projectByNumber(d.guide.project)?.emoji ?? d.guide.project}`));
         const actions = h('div', 'work-actions');
         actions.append(exp, del);

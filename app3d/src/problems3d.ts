@@ -11,6 +11,9 @@ export const MSG = {
   exportEmpty: 'Es gibt nichts zum Drucken. Setze zuerst einen Körper. Ein Loch wird nicht gedruckt.',
   exportBroken: 'Ein Teil ist beschädigt und lässt sich nicht exportieren. Lösche das Teil und mache es noch einmal.',
   exportBase: 'Auf dem Sockel ist noch nichts. Setze zuerst einen Körper, eine Form oder einen Buchstaben darauf.',
+  /** Klemmbausteine */
+  brickNoSelection: 'Tippe zuerst auf einen Stein. Dann tippe auf Ändern.',
+  brickFailed: 'Aus diesen Angaben konnte kein Stein entstehen. Versuche eine andere Form.',
   /** Zeichnen und Ausrichten */
   svgBad: 'In dieser Datei habe ich keine Umrisse gefunden. Nimm eine SVG-Datei mit Formen oder dicken Linien.',
   drawEmpty: 'Das Bild ist leer. Daraus kann kein Körper entstehen. Zeichne etwas, das größer ist.',

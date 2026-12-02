@@ -1,6 +1,7 @@
 // Körper auf Körper legen (reine Rechnung): worauf ruht ein Körper, wenn er an eine Stelle geschoben wird?
 // Die Auflagepunkte des Körpers (seine Bodenfläche) werden senkrecht auf die anderen Körper projiziert;
 // er ruht auf der höchsten Fläche darunter (Bett = 0). So landet z. B. ein Text oben auf einem Quader.
+import { coversPoint, deckZ, sharesCell } from './bricks';
 import { meshOf, worldVertices, type Part } from './model3d';
 
 const EPS = 1e-9;
@@ -124,11 +125,15 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
  * dafür zählt `ref` (der Körper vor dem Ziehen), damit das Ergebnis beim Ziehen nicht von Schritt zu Schritt springt.
  */
 export function supportHeight(p: Part, others: Part[], ref: Part = p): number {
-  const top = ref.z + ref.h;
-  const cand = others.filter((o) => o.id !== p.id && !o.hole).map(world).filter((w) => w.minZ < top - 0.05);
-  if (!cand.length) return 0;
+  // Klemmbausteine: gestapelt und belegt wird immer die Oberseite ohne Noppen (die Noppen verschwinden im Teil darüber)
+  const top = p.brick ? deckZ(ref) : ref.z + ref.h;
+  const solid = others.filter((o) => o.id !== p.id && !o.hole);
+  const bricks = solid.filter((o) => o.brick && o.z < top - 0.05);
+  const cand = solid.filter((o) => !o.brick).map(world).filter((w) => w.minZ < top - 0.05);
+  if (!cand.length && !bricks.length) return 0;
   const samples = contactSamples(p);
   let z = 0;
+  for (const b of bricks) if (p.brick ? sharesCell(p, b) : samples.some(([x, y]) => coversPoint(b, x, y))) z = Math.max(z, deckZ(b));
   for (const w of cand) {
     for (const [x, y] of samples) {
       const h = surfaceZ(w, x, y);

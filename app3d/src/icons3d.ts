@@ -32,6 +32,7 @@ export const ICONS3D = {
   overhang: svg('<path d="M10 21v-8M14 21v-8"/><path d="M3 13h18l-2-6H5z" fill="currentColor" fill-opacity=".14"/>'),
   loose: svg('<rect x="3" y="13" width="9" height="8" rx="1.500" fill="currentColor" fill-opacity=".14"/><rect x="12" y="3" width="9" height="8" rx="1.500" stroke-dasharray="2.500 2.500"/>'),
   figure: svg('<circle cx="12" cy="7" r="3.500" fill="currentColor" fill-opacity=".14"/><path d="M8 17c0-4 1.500-6 4-6s4 2 4 6z" fill="currentColor" fill-opacity=".14"/><ellipse cx="12" cy="19.500" rx="8" ry="2"/>'),
+  brick: svg('<rect x="3" y="9" width="18" height="11" rx="1.500" fill="currentColor" fill-opacity=".14"/><path d="M5.500 9V6h5v3M13.500 9V6h5v3"/>'),
   align: svg('<path d="M12 3v18"/><rect x="4.5" y="6" width="15" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/>'),
 };
 
