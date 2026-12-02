@@ -12,6 +12,45 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>MINT2Go 3D</title>
+    <!-- Solange die Gestaltung fehlt, darf das Dreh-Symbol nicht riesig auf der leeren Seite stehen -->
+    <style>
+      #rotate-hint {
+        display: none;
+      }
+    </style>
+    <script>
+      // Fehlt eine Datei der App (veralteter Zwischenspeicher nach einem Update), wird der Speicher einmal verworfen und neu geladen
+      addEventListener(
+        'error',
+        function (e) {
+          var t = e.target;
+          if (!t || !(t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet')) || !navigator.onLine || !window.caches) return;
+          try {
+            if (sessionStorage.getItem('app-3d-neu')) return;
+            sessionStorage.setItem('app-3d-neu', '1');
+          } catch (x) {
+            return;
+          }
+          caches
+            .keys()
+            .then(function (keys) {
+              return Promise.all(
+                keys
+                  .filter(function (k) {
+                    return k.indexOf('app-3d-') === 0;
+                  })
+                  .map(function (k) {
+                    return caches.delete(k);
+                  }),
+              );
+            })
+            .then(function () {
+              location.reload();
+            });
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <div id="app"></div>
