@@ -1,20 +1,26 @@
-// Fenster "Stein bauen": im Raster antippen, wo der Stein ist (Noppe, glatt, leer), dazu Höhe, Form und Loch.
+// Fenster "Stein bauen" in zwei Schritten: 1. welche Art, 2. nur die Größen und Höhen, die es für diese Art gibt, mit
+// Bild des fertigen Steins. "Selbst bauen": freies Raster mit Werkzeugen (Noppe, glatt, weg).
 import { button, h, overlay } from '../../src/dom';
 import { ICONS } from '../../src/icons';
-import { DEFAULT_BRICK, FIT_NUMBERS, MAX_CELLS, PRESETS, adaptSpec, brickProblem, describeBrick, trimRows, type BrickForm, type BrickHeight, type BrickSpec } from './bricks';
+import { HEIGHT_LABEL, KINDS, brickTitle, heightsFor, kindOf, sizesFor, startSpec, type BrickKind } from './brickCatalog';
+import { brickPicture, frameFor } from './brickPreview';
+import { FIT_NUMBERS, MAX_CELLS, brickProblem, trimRows, type BrickSpec } from './bricks';
 
-const HEIGHTS: [BrickHeight, string][] = [['plate', 'Platte'], ['brick', 'Stein'], ['tall', 'Doppelt']];
-const FORMS: [BrickForm, string][] = [['normal', 'Eckig'], ['round', 'Rund'], ['slope', 'Dach']];
-const NEXT: Record<string, string> = { '.': 'o', o: 'x', x: '.' };
+type Cell = 'o' | 'x' | '.';
+const TOOLS: [Cell, string][] = [['o', 'Noppe'], ['x', 'Glatt'], ['.', 'Weg']];
 const CELL_LABEL: Record<string, string> = { '.': 'leer', o: 'Noppe', x: 'glatt' };
+const cellClass = (c: string): string => (c === '.' ? 'empty' : c === 'o' ? 'stud' : 'smooth');
+/** Beispiel für das Bild der Art "Selbst bauen" */
+const OWN_EXAMPLE: BrickSpec = { rows: ['o..', 'o..', 'ooo'], height: 'brick', form: 'normal', hole: false };
+const PREVIEW_FRAME = 13; // kleinste Bildhöhe der großen Vorschau (mm), damit ein 1 × 1 Stein nicht riesig wirkt
 
 /** Angaben mittig in ein volles Raster legen (zum Antippen). */
-function toGrid(rows: string[]): string[][] {
-  const grid = Array.from({ length: MAX_CELLS }, () => Array<string>(MAX_CELLS).fill('.'));
+function toGrid(rows: string[]): Cell[][] {
+  const grid = Array.from({ length: MAX_CELLS }, () => Array<Cell>(MAX_CELLS).fill('.'));
   const t = trimRows(rows);
   const top = Math.floor((MAX_CELLS - t.length) / 2);
   const left = Math.floor((MAX_CELLS - (t[0]?.length ?? 0)) / 2);
-  t.forEach((r, y) => [...r].forEach((c, x) => (grid[top + y][left + x] = c)));
+  t.forEach((r, y) => [...r].forEach((c, x) => (grid[top + y][left + x] = c as Cell)));
   return grid;
 }
 
@@ -53,117 +59,230 @@ export function openFitNumber(current?: number): Promise<number | null> {
   });
 }
 
-/** Liefert die Angaben des Steins oder null (abgebrochen). */
-export function openBrickDesigner(initial: BrickSpec = DEFAULT_BRICK): Promise<BrickSpec | null> {
+/** Bild eines Steins; `show` tauscht es später aus (ein älteres, langsameres Bild überschreibt kein neueres). */
+function picture(): { img: HTMLImageElement; show: (spec: BrickSpec | null, frame?: number) => void } {
+  const img = h('img', 'brick-pic none');
+  img.alt = '';
+  img.draggable = false;
+  let wanted = 0;
+  const show = (spec: BrickSpec | null, frame?: number): void => {
+    const mine = ++wanted;
+    if (!spec) return void img.classList.add('none');
+    void brickPicture(spec, frame).then((url) => {
+      if (mine !== wanted) return;
+      img.classList.toggle('none', !url);
+      if (url) img.src = url;
+    });
+  };
+  return { img, show };
+}
+
+/** Taste mit Bild und Beschriftung. */
+function tile(label: string, onTap: () => void): { el: HTMLButtonElement; show: (spec: BrickSpec, frame?: number) => void } {
+  const el = button('brick-tile', '', onTap, label);
+  const p = picture();
+  el.append(p.img, h('span', 'brick-tile-label', label));
+  return { el, show: p.show };
+}
+
+const select = (el: HTMLElement, on: boolean): void => {
+  el.classList.toggle('active', on);
+  el.setAttribute('aria-pressed', String(on));
+};
+
+/** Gleicher Maßstab für eine Reihe von Bildern, ohne dass die kleinsten Steine winzig werden. */
+const scale = (spec: BrickSpec, all: BrickSpec[]): number => Math.max(frameFor(spec), 0.6 * Math.max(...all.map(frameFor)));
+
+/**
+ * Liefert die Angaben des Steins oder null (abgebrochen). Mit `edit` öffnet sich gleich Schritt 2 für diesen Stein;
+ * ohne beginnt es mit der Wahl der Art, `last` merkt Größe und Höhe vom letzten Stein derselben Art.
+ */
+export function openBrickDesigner({ edit, last }: { edit?: BrickSpec; last?: BrickSpec } = {}): Promise<BrickSpec | null> {
   return new Promise((resolve) => {
     const o = overlay('overlay-dim');
     const panel = h('div', 'panel brick-panel');
-    let grid = toGrid(initial.rows);
-    let height = initial.height;
-    let form = initial.form;
-    let hole = initial.hole;
-    const spec = (): BrickSpec => ({ rows: trimRows(grid.map((r) => r.join(''))), height, form, hole });
-    const done = (v: BrickSpec | null) => {
+    o.root.append(panel);
+    let current: BrickSpec | undefined = edit && { ...edit, rows: trimRows(edit.rows) };
+    let own: BrickSpec | undefined = current && kindOf(current) === 'eigen' ? current : undefined; // Selbstgebautes merken
+    const done = (v: BrickSpec | null): void => {
       o.close();
       resolve(v);
     };
 
-    const title = h('div', 'brick-title');
-    const note = h('div', 'brick-note');
-    const ok = button('btn send', ICONS.check, () => {
-      const s = spec();
-      if (!brickProblem(s)) return done(s);
-      note.classList.remove('shake');
-      void note.offsetWidth;
-      note.classList.add('shake');
-    }, 'Fertig');
-    const head = h('div', 'panel-head');
-    head.append(button('btn', ICONS.cross, () => done(null), 'Schließen'), title, h('div', 'spacer'), ok);
+    const header = (title: string, back: boolean, ok?: HTMLButtonElement): { row: HTMLElement; title: HTMLElement } => {
+      const row = h('div', 'panel-head');
+      row.append(button('btn', ICONS.cross, () => done(null), 'Schließen'));
+      if (back) row.append(button('brick-back', `${ICONS.back}<span>Art</span>`, showKinds, 'Andere Art wählen'));
+      const t = h('div', 'brick-title', title);
+      row.append(t, h('div', 'spacer'));
+      if (ok) row.append(ok);
+      return { row, title: t };
+    };
 
-    const board = h('div', 'brick-board');
-    const cellButtons: HTMLButtonElement[][] = grid.map((row, y) =>
-      row.map((_, x) => {
-        const b = button('brick-cell', '', () => {
-          grid[y][x] = NEXT[grid[y][x]];
+    // ---------- Schritt 1: welche Art? ----------
+    function showKinds(): void {
+      const grid = h('div', 'brick-kinds');
+      const examples = KINDS.map((k) => (k.kind === 'eigen' ? OWN_EXAMPLE : startSpec(k.kind)));
+      KINDS.forEach((k, i) => {
+        const t = tile(k.label, () => choose(k.kind));
+        select(t.el, !!current && kindOf(current) === k.kind);
+        t.show(examples[i], scale(examples[i], examples));
+        grid.append(t.el);
+      });
+      panel.replaceChildren(header('Welcher Stein?', false).row, grid);
+    }
+
+    function choose(kind: BrickKind): void {
+      const before = current ?? (last && kindOf(last) === kind ? last : undefined);
+      if (kind === 'eigen') {
+        current = own ?? startSpec(kind, before);
+        showOwn();
+      } else {
+        current = startSpec(kind, before);
+        showSizes(kind);
+      }
+    }
+
+    // ---------- Schritt 2: wie groß, wie hoch? ----------
+    function showSizes(kind: BrickKind): void {
+      const ok = button('btn send', ICONS.check, () => done(current!), 'Fertig');
+      const head = header('', true, ok);
+      const big = picture();
+      const choices = h('div', 'brick-choices');
+
+      const sizes = sizesFor(kind, edit);
+      const sizeRow = h('div', 'brick-tiles');
+      const sizeTiles = sizes.map((z) => {
+        const t = tile(z.label, () => {
+          current = { ...current!, rows: z.rows };
           refresh();
         });
-        board.append(b);
-        return b;
-      }),
-    );
-
-    const options = h('div', 'brick-options');
-    const group = (cls: string, caption = ''): HTMLElement => {
-      if (caption) options.append(h('div', 'brick-caption', caption));
-      const g = h('div', `brick-group ${cls}`);
-      options.append(g);
-      return g;
-    };
-    // Form, Höhe oder Loch ändern: der Rest passt sich an (z. B. Rund -> volles Quadrat)
-    const change = (what: 'form' | 'hole' | 'height'): void => {
-      const s = adaptSpec(spec(), what);
-      if (s.rows.join() !== spec().rows.join()) grid = toGrid(s.rows);
-      ({ height, form, hole } = s);
-      refresh();
-    };
-    const chip = (parent: HTMLElement, label: string, onTap: () => void): HTMLButtonElement => {
-      const b = button('brick-chip', label, onTap, label);
-      parent.append(b);
-      return b;
-    };
-    const presets = group('presets', 'Größe');
-    for (const p of PRESETS)
-      chip(presets, p.label, () => {
-        grid = toGrid(p.rows);
-        change('form');
+        sizeRow.append(t.el);
+        return t;
       });
-    const heightRow = group('', 'Höhe');
-    const heightChips = HEIGHTS.map(([v, label]) =>
-      chip(heightRow, label, () => {
-        height = v;
-        change('height');
-      }),
-    );
-    const formRow = group('', 'Form');
-    const formChips = FORMS.map(([v, label]) =>
-      chip(formRow, label, () => {
-        form = v;
-        change('form');
-      }),
-    );
-    const extraRow = group('', 'Extra');
-    const holeChip = chip(extraRow, 'Loch', () => {
-      hole = !hole;
-      change('hole');
-    });
-    chip(extraRow, 'Leeren', () => {
-      grid = toGrid([]);
+      choices.append(h('div', 'brick-caption', 'Wie groß?'), sizeRow);
+
+      const heights = heightsFor(kind, edit);
+      const heightRow = h('div', 'brick-tiles');
+      const heightTiles = heights.map((v) => {
+        const t = tile(HEIGHT_LABEL[v], () => {
+          current = { ...current!, height: v };
+          refresh();
+        });
+        heightRow.append(t.el);
+        return t;
+      });
+      if (heights.length > 1) choices.append(h('div', 'brick-caption', 'Wie hoch?'), heightRow);
+
+      const stage = h('div', 'brick-stage');
+      stage.append(big.img);
+      const body = h('div', 'brick-body');
+      body.append(choices, stage);
+      panel.replaceChildren(head.row, body);
+
+      function refresh(): void {
+        const s = current!;
+        const sized = sizes.map((z) => ({ ...s, rows: z.rows }));
+        sizeTiles.forEach((t, i) => {
+          select(t.el, sizes[i].rows.join() === s.rows.join());
+          t.show(sized[i], scale(sized[i], sized));
+        });
+        const high = heights.map((v) => ({ ...s, height: v }));
+        heightTiles.forEach((t, i) => {
+          select(t.el, heights[i] === s.height);
+          if (heights.length > 1) t.show(high[i], scale(high[i], high));
+        });
+        head.title.textContent = brickTitle(s);
+        big.show(s, Math.max(frameFor(s), PREVIEW_FRAME));
+      }
       refresh();
-    });
+    }
 
-    const body = h('div', 'brick-body');
-    body.append(board, options);
-    panel.append(head, body, note);
-    o.root.append(panel);
+    // ---------- Schritt 2: selbst bauen ----------
+    function showOwn(): void {
+      const grid = toGrid(current!.rows);
+      let height = current!.height;
+      let tool: Cell = 'o';
+      const spec = (): BrickSpec => ({ rows: trimRows(grid.map((r) => r.join(''))), height, form: 'normal', hole: false });
+      const note = h('div', 'brick-note');
+      const ok = button('btn send', ICONS.check, () => {
+        const s = spec();
+        if (!brickProblem(s)) return done(s);
+        note.classList.remove('shake');
+        void note.offsetWidth;
+        note.classList.add('shake');
+      }, 'Fertig');
+      const head = header('Selbst bauen', true, ok);
 
-    function refresh(): void {
-      grid.forEach((row, y) =>
-        row.forEach((c, x) => {
-          const b = cellButtons[y][x];
-          b.className = `brick-cell ${c === '.' ? 'empty' : c === 'o' ? 'stud' : 'smooth'}`;
-          b.setAttribute('aria-label', `Feld ${x + 1}, ${y + 1}: ${CELL_LABEL[c]}`);
+      const board = h('div', 'brick-board');
+      const cellButtons = grid.map((row, y) =>
+        row.map((_, x) => {
+          const b = button('brick-cell', '', () => {
+            grid[y][x] = tool;
+            refresh();
+          });
+          board.append(b);
+          return b;
         }),
       );
-      heightChips.forEach((b, i) => b.classList.toggle('active', HEIGHTS[i][0] === height));
-      formChips.forEach((b, i) => b.classList.toggle('active', FORMS[i][0] === form));
-      holeChip.classList.toggle('active', hole);
-      const s = spec();
-      const problem = brickProblem(s);
-      title.textContent = describeBrick(s) || 'Neuer Stein';
-      note.textContent = problem ?? 'Feld antippen: Noppe, glatt, leer. Oben im Raster ist hinten.';
-      note.classList.toggle('bad', !!problem);
-      ok.classList.toggle('soft', !!problem);
+
+      const toolRow = h('div', 'brick-row');
+      const toolButtons = TOOLS.map(([v, label]) => {
+        const b = button('brick-tool', `<span class="brick-cell ${cellClass(v)}"></span><span>${label}</span>`, () => {
+          tool = v;
+          refresh();
+        }, label);
+        toolRow.append(b);
+        return b;
+      });
+      const heights = heightsFor('eigen');
+      const heightRow = h('div', 'brick-row');
+      const heightChips = heights.map((v) => {
+        const b = button('brick-chip', HEIGHT_LABEL[v], () => {
+          height = v;
+          refresh();
+        }, HEIGHT_LABEL[v]);
+        heightRow.append(b);
+        return b;
+      });
+      const big = picture();
+      const stage = h('div', 'brick-stage');
+      stage.append(big.img);
+      const clear = button('brick-chip', 'Alles weg', () => {
+        grid.forEach((r) => r.fill('.'));
+        tool = 'o';
+        refresh();
+      }, 'Alles weg');
+      const side = h('div', 'brick-side');
+      side.append(h('div', 'brick-caption', 'Was setzt du?'), toolRow, h('div', 'brick-caption', 'Wie hoch?'), heightRow, stage, clear);
+
+      const body = h('div', 'brick-body own');
+      body.append(board, side);
+      panel.replaceChildren(head.row, body, note);
+
+      function refresh(): void {
+        grid.forEach((row, y) =>
+          row.forEach((c, x) => {
+            const b = cellButtons[y][x];
+            b.className = `brick-cell ${cellClass(c)}`;
+            b.setAttribute('aria-label', `Feld ${x + 1}, ${y + 1}: ${CELL_LABEL[c]}`);
+          }),
+        );
+        toolButtons.forEach((b, i) => select(b, TOOLS[i][0] === tool));
+        heightChips.forEach((b, i) => select(b, heights[i] === height));
+        const s = spec();
+        current = own = s;
+        const problem = brickProblem(s);
+        note.textContent = problem ?? 'Wähle ein Werkzeug und tippe Felder an. Oben im Raster ist hinten.';
+        note.classList.toggle('bad', !!problem);
+        ok.classList.toggle('soft', !!problem);
+        big.show(problem ? null : s, Math.max(frameFor(s), PREVIEW_FRAME));
+      }
+      refresh();
     }
-    refresh();
+
+    if (!current) showKinds();
+    else if (kindOf(current) === 'eigen') showOwn();
+    else showSizes(kindOf(current));
   });
 }
