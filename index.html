@@ -12,6 +12,45 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>MINT2Go Laser</title>
+    <!-- Solange die Gestaltung fehlt, darf das Dreh-Symbol nicht riesig auf der leeren Seite stehen -->
+    <style>
+      #rotate-hint {
+        display: none;
+      }
+    </style>
+    <script>
+      // Fehlt eine Datei der App (veralteter Zwischenspeicher nach einem Update), wird der Speicher einmal verworfen und neu geladen
+      addEventListener(
+        'error',
+        function (e) {
+          var t = e.target;
+          if (!t || !(t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet')) || !navigator.onLine || !window.caches) return;
+          try {
+            if (sessionStorage.getItem('laser-app-neu')) return;
+            sessionStorage.setItem('laser-app-neu', '1');
+          } catch (x) {
+            return;
+          }
+          caches
+            .keys()
+            .then(function (keys) {
+              return Promise.all(
+                keys
+                  .filter(function (k) {
+                    return k.indexOf('laser-app-') === 0;
+                  })
+                  .map(function (k) {
+                    return caches.delete(k);
+                  }),
+              );
+            })
+            .then(function () {
+              location.reload();
+            });
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <div id="app"></div>

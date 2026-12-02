@@ -33,8 +33,24 @@ const PREFIX = '${prefix}';
 const CACHE = PREFIX + '${version}';
 const ASSETS = ${JSON.stringify(assets)};
 
+// Beim Installieren alles frisch vom Server holen (cache: 'reload'). Sonst legt der Browser eine ältere index.html aus
+// seinem Zwischenspeicher dazu (GitHub Pages erlaubt 10 Minuten), die auf nicht mehr vorhandene Dateien zeigt: die App
+// bliebe leer, und man sähe nur das riesige Dreh-Symbol.
+async function install() {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })));
+  // Gegenprobe: Zeigt die Startseite auf Dateien, die nicht zu dieser Version gehören, nicht übernehmen
+  const page = await (await cache.match('./')).text();
+  const used = [...page.matchAll(/(?:src|href)="\\.\\/(assets\\/[^"]+)"/g)].map((m) => m[1]);
+  if (used.some((f) => !ASSETS.includes(f))) {
+    await caches.delete(CACHE);
+    throw new Error('Startseite passt nicht zu den Dateien');
+  }
+  await self.skipWaiting();
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(install());
 });
 
 self.addEventListener('activate', (event) => {
