@@ -4,7 +4,7 @@ import { ICONS } from '../../src/icons';
 import { formatNumber, openNumpad } from '../../src/numpad';
 import type { Shape } from '../../src/geometry';
 import type { Bed } from './bed';
-import { openBrickDesigner } from './brickDialog';
+import { openBrickDesigner, openFitNumber } from './brickDialog';
 import { DEFAULT_BRICK, PITCH, coversPoint, deckZ, makeBrickPart, snapBrick, type BrickSpec } from './bricks';
 import { combine } from './csg';
 import { explain, openKindPicker, openProblems, openShapePicker, openShortcutHelp, openSketch, openTextDialog, pickSvg } from './dialogs3d';
@@ -89,7 +89,7 @@ export class Editor3d {
   private figSeq = 0;
   /** zuletzt gebauter Stein: damit beginnt das Fenster beim nächsten Mal */
   private lastBrick: BrickSpec = DEFAULT_BRICK;
-  private brickBtn: { add: HTMLButtonElement; edit: HTMLButtonElement } | null = null;
+  private brickBtn: { add: HTMLButtonElement; edit: HTMLButtonElement; fit: HTMLButtonElement } | null = null;
 
   constructor(private o: EditorOptions) {
     this.printer = o.settings;
@@ -133,6 +133,7 @@ export class Editor3d {
       this.brickBtn = {
         add: button('btn labeled tool', lab(ICONS3D.brick, 'Stein'), () => void this.addBrick(), 'Neuer Stein'),
         edit: button('btn labeled tool', lab(ICONS3D.brick, 'Ändern'), () => void this.changeBrick(), 'Stein ändern'),
+        fit: button('btn labeled tool', this.fitLabel(), () => void this.changeFitNumber(), 'Passwert ändern'),
       };
       rail.append(this.brickBtn.add);
     }
@@ -144,7 +145,7 @@ export class Editor3d {
     this.railBtn.tilt = button('btn labeled tool', lab(ICONS3D.tilt, 'Kippen'), () => this.toggleTilt(), 'Kippen');
     this.railBtn.mirror = button('btn labeled tool', lab(ICONS3D.mirror, 'Spiegeln'), () => this.mirror(), 'Spiegeln');
     this.railBtn.align = button('btn labeled tool', lab(ICONS3D.align, 'Ausrichten'), () => this.align(), 'Ausrichten');
-    right.append(...(this.brickBtn ? [this.brickBtn.edit] : []), this.railBtn.tilt, this.railBtn.mirror, this.railBtn.align);
+    right.append(...(this.brickBtn ? [this.brickBtn.edit, this.brickBtn.fit] : []), this.railBtn.tilt, this.railBtn.mirror, this.railBtn.align);
 
     const stage = h('div', 'stage');
     this.stage = stage;
@@ -205,7 +206,7 @@ export class Editor3d {
       this.dirty = false;
       try {
         const thumb = this.view.snapshot() ?? undefined;
-        this.design = packDesign({ id: this.design.id, created: this.design.created, thumb, guide: this.design.guide, figure: this.design.figure, bricks: this.design.bricks }, this.parts);
+        this.design = packDesign({ id: this.design.id, created: this.design.created, thumb, guide: this.design.guide, figure: this.design.figure, bricks: this.design.bricks, brickNumber: this.design.brickNumber }, this.parts);
         await storage.saveDesign(this.o.profile.id, this.design);
         this.everSaved = true;
       } catch {
@@ -295,6 +296,19 @@ export class Editor3d {
     this.commit();
   }
 
+  private fitLabel(): string {
+    return lab(`<b class="fit-no">${this.design.brickNumber ?? '?'}</b>`, 'Passwert');
+  }
+
+  /** Passwert ändern (z. B. wenn die Lehrperson eine andere Zahl nennt). */
+  private async changeFitNumber(): Promise<void> {
+    const n = await openFitNumber(this.design.brickNumber);
+    if (n === null || !this.brickBtn) return;
+    this.design.brickNumber = n;
+    this.brickBtn.fit.innerHTML = this.fitLabel();
+    this.scheduleSave();
+  }
+
   /** Stein, auf den ein neuer Körper gesetzt wird: der gewählte Stein oder der, auf dem der gewählte Aufsatz sitzt. */
   private deckTarget(): Part | undefined {
     const s = this.selected();
@@ -379,7 +393,7 @@ export class Editor3d {
   // ---------- Exportieren ----------
   /** Druckprüfung zeigen, Dateiart wählen, Dateiname vom Kind tippen lassen, speichern (STL/3MF). */
   private async exportModel(): Promise<void> {
-    const f = await exportParts(this.parts, this.printer, this.format, this.fig);
+    const f = await exportParts(this.parts, this.printer, this.format, this.fig, this.design.brickNumber);
     if (f) {
       this.format = f;
       this.exported = true; // für die Werkstatt: abgeschickt

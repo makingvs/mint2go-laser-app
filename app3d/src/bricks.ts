@@ -18,8 +18,17 @@ export const HOLE_D = 4.9; // Loch quer durch den Stein
 export const HOLE_Z = 5.8; // Mitte des Lochs über der Unterseite
 const SLOPE_LIP = 2.0; // Höhe der vorderen Kante eines Dachsteins
 export const MAX_CELLS = 8;
-export const FIT_RANGE = 0.2; // Passung: höchstens ± so viel
+// Passwert: die Nummer des Probesteins, der am besten klemmt (die Lehrkraft nennt sie den Kindern).
+// 1 = locker ... 3 = Grundmaß ... 5 = fest; jede Nummer ist 0,05 mm Passung (positiv = klemmt fester).
+export const FIT_NUMBERS = [1, 2, 3, 4, 5];
+export const FIT_DEFAULT = 3;
 export const FIT_STEP = 0.05;
+
+/** Passung in mm zur Nummer (fehlt sie oder ist sie ungültig: Grundmaß). */
+export function fitOfNumber(n: number | undefined): number {
+  const v = typeof n === 'number' && FIT_NUMBERS.includes(n) ? n : FIT_DEFAULT;
+  return Math.round((v - FIT_DEFAULT) * FIT_STEP * 100) / 100;
+}
 
 export type BrickHeight = 'plate' | 'brick' | 'tall';
 export type BrickForm = 'normal' | 'round' | 'slope';

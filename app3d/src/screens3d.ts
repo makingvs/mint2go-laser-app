@@ -163,7 +163,7 @@ export function galleryScreen(
         }, 'Löschen');
         const exp = button('work-export', ICONS.download, async () => {
           if (!d.parts.length) return shake(exp);
-          await exportParts(unpackDesign(d), settings, settings.format, !!d.figure);
+          await exportParts(unpackDesign(d), settings, settings.format, !!d.figure, d.brickNumber);
         }, 'Exportieren');
         if (d.figure) card.append(h('div', 'work-badge', '♟️'));
         if (d.bricks) card.append(h('div', 'work-badge', '🧱'));

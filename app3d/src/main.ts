@@ -2,6 +2,7 @@ import '@fontsource-variable/jost';
 import './shared.css';
 import '../../src/guided/guided.css';
 import './style3d.css';
+import { openFitNumber } from './brickDialog';
 import { createBrickDesign, createDesign, createFigureDesign } from './designIO';
 import { Editor3d } from './editor3d';
 import { galleryScreen, profileScreen } from './screens3d';
@@ -43,7 +44,7 @@ async function showGallery(profile: Profile): Promise<void> {
   if (updatePending) return location.reload();
   leaveEditor();
   settings = await storage.getSettings();
-  galleryScreen(app, profile, settings, () => void showProfiles(), (d) => openEditor(profile, d), () => void showWerkstatt(profile), () => openEditor(profile, createFigureDesign()), () => openEditor(profile, createBrickDesign()));
+  galleryScreen(app, profile, settings, () => void showProfiles(), (d) => (d?.bricks ? void openBricks(profile, d) : openEditor(profile, d)), () => void showWerkstatt(profile), () => openEditor(profile, createFigureDesign()), () => void openBricks(profile, createBrickDesign()));
 }
 
 /** 3D-Werkstatt: geführte Projekte */
@@ -56,6 +57,17 @@ async function showWerkstatt(profile: Profile): Promise<void> {
     onBack: () => void showGallery(profile),
     onStart: (p: Project, existing: Design | null) => openEditor(profile, existing ?? { ...createDesign(), guide: { project: p.n, step: 0 } }),
   });
+}
+
+/** Klemmbausteine: ohne den Passwert (von der Lehrperson) startet kein Projekt. */
+async function openBricks(profile: Profile, design: Design): Promise<void> {
+  if (!design.brickNumber) {
+    const n = await openFitNumber();
+    if (n === null) return;
+    design.brickNumber = n;
+    if (design.parts.length) await storage.saveDesign(profile.id, design).catch(() => undefined); // ältere Arbeit: gleich merken
+  }
+  openEditor(profile, design);
 }
 
 function openEditor(profile: Profile, design: Design | null): void {

@@ -1,6 +1,7 @@
 // Arbeit <-> gespeicherte Form: Körper vom Typ 'mesh' haben ihr Netz im Speicher (meshStore.ts);
 // beim Speichern wandert das Netz in die Arbeit, beim Laden wieder zurück in den Speicher.
 import { buildBrickModel, hasBricks } from './brickExport';
+import { fitOfNumber } from './bricks';
 import { figureCheck, newFigureParts } from './figure';
 import { zipDesignNames } from './names3d';
 import { getMesh, putMesh } from './meshStore';
@@ -16,14 +17,14 @@ export function createDesign(): Design {
 }
 
 /** Arbeit zum Speichern zusammenstellen (nur die Netze, die die Körper wirklich brauchen). */
-export function packDesign(base: Pick<Design, 'id' | 'created' | 'thumb' | 'guide' | 'figure' | 'bricks'>, parts: Part[], now = Date.now()): Design {
+export function packDesign(base: Pick<Design, 'id' | 'created' | 'thumb' | 'guide' | 'figure' | 'bricks' | 'brickNumber'>, parts: Part[], now = Date.now()): Design {
   const meshes: Record<string, StoredMesh> = {};
   for (const p of parts) {
     if (p.kind !== 'mesh' || !p.meshId || meshes[p.meshId]) continue;
     const m = getMesh(p.meshId);
     if (m) meshes[p.meshId] = { pos: Float32Array.from(m.pos), idx: Uint32Array.from(m.idx) };
   }
-  return { id: base.id, created: base.created, updated: now, parts: cloneParts(parts), meshes, thumb: base.thumb, ...(base.guide ? { guide: base.guide } : {}), ...(base.figure ? { figure: true as const } : {}), ...(base.bricks ? { bricks: true as const } : {}) };
+  return { id: base.id, created: base.created, updated: now, parts: cloneParts(parts), meshes, thumb: base.thumb, ...(base.guide ? { guide: base.guide } : {}), ...(base.figure ? { figure: true as const } : {}), ...(base.bricks ? { bricks: true as const } : {}), ...(base.brickNumber ? { brickNumber: base.brickNumber } : {}) };
 }
 
 /** Neue Arbeit mit Klemmbausteinen (noch leer). */
@@ -50,15 +51,15 @@ export function unpackDesign(d: Design): Part[] {
 export async function buildZip3d(
   designs: (Design & { profile: string })[],
   profiles: { id: string; name: string }[],
-  printer: PrinterSettings & { brickFit?: number },
+  printer: PrinterSettings,
   format: ExportFormat,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   const items: { folder: string; when: Date; data: Uint8Array }[] = [];
   const shift = bedCorner(printer.bed);
   for (const d of designs) {
     const parts = unpackDesign(d);
-    // Arbeiten mit Klemmbausteinen: die Steine liegen einzeln nebeneinander (mit der Passung)
-    const model = await (hasBricks(parts) ? buildBrickModel(parts, printer.bed, 'single', printer.brickFit ?? 0).then((r) => r.model) : buildFinal(parts)).catch(() => 'error' as const);
+    // Arbeiten mit Klemmbausteinen: die Steine liegen einzeln nebeneinander (mit der Passung zum Passwert der Arbeit)
+    const model = await (hasBricks(parts) ? buildBrickModel(parts, printer.bed, 'single', fitOfNumber(d.brickNumber)).then((r) => r.model) : buildFinal(parts)).catch(() => 'error' as const);
     if (!model || model === 'error') continue;
     if (d.figure && !figureCheck(parts, model, printer.nozzle).ok) continue;
     items.push({

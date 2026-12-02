@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   BODY_HEIGHT,
   DEFAULT_BRICK,
+  FIT_NUMBERS,
   PRESETS,
+  fitOfNumber,
   adaptSpec,
   STUD_H,
   brickProblem,
@@ -17,7 +19,7 @@ import {
   trimRows,
   type BrickSpec,
 } from '../app3d/src/bricks';
-import { brickGroups, buildBrickModel, fitTest, sampleFits } from '../app3d/src/brickExport';
+import { brickGroups, buildBrickModel, fitTest } from '../app3d/src/brickExport';
 import { buildZip3d, createBrickDesign, packDesign, unpackDesign } from '../app3d/src/designIO';
 import { createPart, partBounds, type Part } from '../app3d/src/model3d';
 import { supportHeight } from '../app3d/src/support';
@@ -170,7 +172,7 @@ describe('Einrasten und Stapeln', () => {
 });
 
 describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
-  const printer = { bed, nozzle: 0.4, brickFit: 0 };
+  const printer = { bed, nozzle: 0.4 };
 
   it('ein verschobener Stein fällt auf die Oberseite des Steins darunter (ohne Noppen), ein Aufsatz auch', async () => {
     const a = await makeBrickPart(DEFAULT_BRICK);
@@ -206,10 +208,20 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect((r.model as FinalModel).components).toHaveLength(1);
   });
 
+  it('Passwert 1–5 bedeutet eine feste Passung, 3 ist das Grundmaß', () => {
+    expect(FIT_NUMBERS.map(fitOfNumber)).toEqual([-0.1, -0.05, 0, 0.05, 0.1]);
+    expect(fitOfNumber(undefined)).toBe(0);
+    expect(fitOfNumber(9)).toBe(0);
+  });
+
+  it('Passwert wird mit der Arbeit gespeichert', () => {
+    const d = createBrickDesign();
+    expect(d.brickNumber).toBeUndefined(); // wird beim Start eingetippt
+    expect(packDesign({ id: d.id, created: 1, bricks: true, brickNumber: 4 }, []).brickNumber).toBe(4);
+  });
+
   it('Passprobe: fünf Steine nebeneinander, von locker nach fest', async () => {
-    expect(sampleFits(0)).toEqual([-0.1, -0.05, 0, 0.05, 0.1]);
-    expect(sampleFits(0.2)).toEqual([0, 0.05, 0.1, 0.15, 0.2]);
-    const f = (await fitTest(bed, 0)) as FinalModel;
+    const f = (await fitTest(bed)) as FinalModel;
     expect(f.components).toHaveLength(5);
   });
 
