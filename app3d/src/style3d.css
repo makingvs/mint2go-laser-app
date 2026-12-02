@@ -901,6 +901,56 @@ input {
   .brick-options { gap: 6px; }
 }
 
+/* Galerie-Karten: lange Namen wie "Klemmbausteine" müssen ganz in die Karte passen */
+.card.werk-entry .cap {
+  font-size: 15px;
+  max-width: 100%;
+}
+
+/* Klemmbausteine: Passwert eingeben */
+.fit-panel {
+  width: min(560px, 100%);
+}
+.fit-note {
+  text-align: center;
+  font-weight: 700;
+  font-size: 18px;
+  color: #4d597c;
+}
+.fit-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.fit-chip {
+  width: 80px;
+  height: 80px;
+  border: 0;
+  border-radius: 22px;
+  background: #eef1f8;
+  color: #3757a9;
+  font: inherit;
+  font-weight: 800;
+  font-size: 36px;
+}
+.fit-chip.active {
+  background: #3757a9;
+  color: #fff;
+}
+.fit-chip:active {
+  transform: scale(0.95);
+}
+.fit-panel .btn.send:disabled {
+  opacity: 0.35;
+  filter: grayscale(0.8);
+  box-shadow: none;
+}
+.fit-no {
+  display: block;
+  font-size: 22px;
+  line-height: 1;
+}
+
 /* Export mit Klemmbausteinen: einzeln oder ein Stück */
 .layout-panel {
   width: min(620px, 100%);

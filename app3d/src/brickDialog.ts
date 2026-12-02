@@ -1,7 +1,7 @@
 // Fenster "Stein bauen": im Raster antippen, wo der Stein ist (Noppe, glatt, leer), dazu Höhe, Form und Loch.
 import { button, h, overlay } from '../../src/dom';
 import { ICONS } from '../../src/icons';
-import { DEFAULT_BRICK, MAX_CELLS, PRESETS, adaptSpec, brickProblem, describeBrick, trimRows, type BrickForm, type BrickHeight, type BrickSpec } from './bricks';
+import { DEFAULT_BRICK, FIT_NUMBERS, MAX_CELLS, PRESETS, adaptSpec, brickProblem, describeBrick, trimRows, type BrickForm, type BrickHeight, type BrickSpec } from './bricks';
 
 const HEIGHTS: [BrickHeight, string][] = [['plate', 'Platte'], ['brick', 'Stein'], ['tall', 'Doppelt']];
 const FORMS: [BrickForm, string][] = [['normal', 'Eckig'], ['round', 'Rund'], ['slope', 'Dach']];
@@ -16,6 +16,41 @@ function toGrid(rows: string[]): string[][] {
   const left = Math.floor((MAX_CELLS - (t[0]?.length ?? 0)) / 2);
   t.forEach((r, y) => [...r].forEach((c, x) => (grid[top + y][left + x] = c)));
   return grid;
+}
+
+/**
+ * Passwert eingeben (1–5), die Zahl nennt die Lehrperson. Nichts ist vorausgewählt, der Haken geht erst nach dem
+ * Antippen einer Zahl. null = abgebrochen.
+ */
+export function openFitNumber(current?: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    const o = overlay('overlay-dim');
+    const panel = h('div', 'panel fit-panel');
+    let value = current;
+    const done = (v: number | null) => {
+      o.close();
+      resolve(v);
+    };
+    const ok = button('btn send', ICONS.check, () => value !== undefined && done(value), 'Fertig');
+    const head = h('div', 'panel-head');
+    head.append(button('btn', ICONS.cross, () => done(null), 'Schließen'), h('div', 'brick-title', 'Passwert'), h('div', 'spacer'), ok);
+    const row = h('div', 'fit-row');
+    const chips = FIT_NUMBERS.map((n) => {
+      const b = button('fit-chip', String(n), () => {
+        value = n;
+        refresh();
+      }, `Passwert ${n}`);
+      row.append(b);
+      return b;
+    });
+    const refresh = (): void => {
+      chips.forEach((b, i) => b.classList.toggle('active', FIT_NUMBERS[i] === value));
+      ok.disabled = value === undefined;
+    };
+    panel.append(head, h('div', 'fit-note', 'Welche Zahl hat dir deine Lehrperson genannt?'), row);
+    o.root.append(panel);
+    refresh();
+  });
 }
 
 /** Liefert die Angaben des Steins oder null (abgebrochen). */

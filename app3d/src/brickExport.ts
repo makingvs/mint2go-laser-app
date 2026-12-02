@@ -1,8 +1,8 @@
 // Export einer Arbeit mit Klemmbausteinen: entweder "ein Stück" (alle Steine verschmolzen, ohne Spiel dazwischen)
 // oder "einzeln" (jeder Stein mit seinen Aufsätzen flach nebeneinander auf dem Druckbett, zum Zusammenstecken).
-// Beim Export bekommt jeder Stein die Passung aus dem Lehrkraft-Bereich. Dazu die Passprobe.
+// Beim Export bekommt jeder Stein die Passung zum Passwert der Arbeit. Dazu die Passprobe.
 import type { Bed, Box3 } from './bed';
-import { DEFAULT_BRICK, FIT_RANGE, FIT_STEP, PLAY, makeBrickPart, rebuildBrick, type BrickSpec } from './bricks';
+import { DEFAULT_BRICK, FIT_NUMBERS, PLAY, fitOfNumber, makeBrickPart, rebuildBrick, type BrickSpec } from './bricks';
 import { partBounds, type Part } from './model3d';
 import { buildFinal, type FinalModel } from './printExport';
 
@@ -129,18 +129,12 @@ export async function buildBrickModel(parts: Part[], bed: Bed, layout: BrickLayo
   return { parts: used, model: models.length ? arrange(models, bed) : null };
 }
 
-/** Die Passungen der Probesteine, von locker nach fest (um die eingestellte Passung herum). */
-export function sampleFits(fit: number): number[] {
-  const mid = Math.min(FIT_RANGE - 2 * FIT_STEP, Math.max(-FIT_RANGE + 2 * FIT_STEP, fit));
-  return [-2, -1, 0, 1, 2].map((i) => Math.round((mid + i * FIT_STEP) * 100) / 100);
-}
-
-/** Passprobe: fünf 2 x 2 Steine nebeneinander, von links (locker) nach rechts (fest), mit 1 bis 5 Mulden vorn. */
-export async function fitTest(bed: Bed, fit: number): Promise<FinalModel | null | 'error'> {
+/** Passprobe: fünf 2 x 2 Steine nebeneinander, von links (locker, Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. */
+export async function fitTest(bed: Bed): Promise<FinalModel | null | 'error'> {
   const spec: BrickSpec = { ...DEFAULT_BRICK, rows: ['oo', 'oo'] };
   const models: FinalModel[] = [];
-  for (const [i, f] of sampleFits(fit).entries()) {
-    const m = await buildFinal([await makeBrickPart(spec, f, PLAY, i + 1)]);
+  for (const n of FIT_NUMBERS) {
+    const m = await buildFinal([await makeBrickPart(spec, fitOfNumber(n), PLAY, n)]);
     if (!m || m === 'error') return 'error';
     models.push(m);
   }
