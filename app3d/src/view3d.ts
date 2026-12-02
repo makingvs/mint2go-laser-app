@@ -10,13 +10,16 @@ import { meshOf, partBounds, snap, type Part } from './model3d';
 import { snapToCenters, supportHeight } from './support';
 import { FOV_DEG, cameraPosition, defaultOrbit, orbitPan, orbitRotate, orbitZoom, type Orbit, type Vec3 } from './orbit';
 
+/** Farbe der Körper (auch für die Bilder im Stein-Fenster). */
+export const PART_COLOR = 0x98c227;
+
 const COLORS = {
   bg: 0xf3f6fb,
   plate: 0xdfe6f2,
   grid: 0xc3cde0,
   grid10: 0xaab6d0,
   volume: 0x38b8e8,
-  part: 0x98c227,
+  part: PART_COLOR,
   selected: 0x38b8e8,
   outside: 0xe01070,
   hole: 0xf0a030,

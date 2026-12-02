@@ -3,15 +3,12 @@ import {
   BODY_HEIGHT,
   DEFAULT_BRICK,
   FIT_NUMBERS,
-  PRESETS,
   fitOfNumber,
-  adaptSpec,
   STUD_H,
   brickProblem,
   cells,
   coversPoint,
   deckZ,
-  describeBrick,
   makeBrickPart,
   rebuildBrick,
   sharesCell,
@@ -59,7 +56,7 @@ describe('Stein: Maße im Noppenraster', () => {
 
   it('alle Vorlagen ergeben einen zusammenhängenden, hohlen Körper, der auf dem Bett liegt', async () => {
     const variants: [string, BrickSpec][] = [
-      ...PRESETS.map((p): [string, BrickSpec] => [p.label, spec(p.rows)]),
+      ...[['o'], ['oo'], ['oooo'], ['oo', 'oo'], ['oooo', 'oooo'], ['oo', 'o.'], ['xx', 'xx']].map((rows): [string, BrickSpec] => [rows.join('/'), spec(rows)]),
       ['Platte', spec(['oooo', 'oooo'], { height: 'plate' })],
       ['Rund', spec(['oo', 'oo'], { form: 'round' })],
       ['Rund 1', spec(['o'], { form: 'round' })],
@@ -116,23 +113,9 @@ describe('Stein: Angaben prüfen', () => {
     expect(brickProblem(spec(['o'.repeat(9)]))).toContain('höchstens');
   });
 
-  it('Form, Loch und Höhe passen den Rest an, damit ein Stein entsteht', () => {
-    const l = spec(['oo', 'o.']);
-    for (const [from, what] of [
-      [{ ...l, form: 'round' as const }, 'form' as const],
-      [{ ...spec(['oooo'], { height: 'plate' }), form: 'slope' as const }, 'form' as const],
-      [{ ...spec(['oo'], { height: 'plate', form: 'round' }), hole: true }, 'hole' as const],
-      [{ ...spec(['oo', 'oo'], { form: 'slope' }), height: 'plate' as const }, 'height' as const],
-    ] as const)
-      expect(brickProblem(adaptSpec(from, what))).toBeNull();
-    expect(adaptSpec({ ...l, form: 'round' }, 'form').rows).toEqual(['oo', 'oo']);
-  });
-
-  it('Rand abschneiden und beschreiben', () => {
+  it('Rand abschneiden', () => {
     expect(trimRows(['....', '.oo.', '.o..', '....'])).toEqual(['oo', 'o.']);
     expect(trimRows(['..', '..'])).toEqual([]);
-    expect(describeBrick(DEFAULT_BRICK)).toBe('2 × 4 Stein');
-    expect(describeBrick(spec(['oo', 'oo'], { form: 'slope' }))).toBe('2 × 2 Dachstein');
   });
 
   it('Dachstein hat nur hinten Noppen, Rundstein 4 × 4 keine in den Ecken', () => {

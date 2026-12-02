@@ -46,46 +46,6 @@ export const bodyHeight = (s: BrickSpec): number => BODY_HEIGHT[s.height];
 
 export const DEFAULT_BRICK: BrickSpec = { rows: ['oooo', 'oooo'], height: 'brick', form: 'normal', hole: false };
 
-/** Vorlagen für die Größe (Höhe und Form wählt man darunter). */
-export const PRESETS: { label: string; rows: string[] }[] = [
-  { label: '1 × 1', rows: ['o'] },
-  { label: '1 × 2', rows: ['oo'] },
-  { label: '1 × 4', rows: ['oooo'] },
-  { label: '2 × 2', rows: ['oo', 'oo'] },
-  { label: '2 × 4', rows: ['oooo', 'oooo'] },
-  { label: '4 × 4', rows: ['oooo', 'oooo', 'oooo', 'oooo'] },
-  { label: 'Ecke', rows: ['oo', 'o.'] },
-  { label: 'Glatt', rows: ['xx', 'xx'] },
-];
-
-/**
- * Wählt das Kind eine Form oder das Loch, passt sich der Rest an, damit ein Stein entsteht: rund = volles Quadrat,
- * Dach = volles Rechteck mit mindestens 2 Reihen und kein Plattenmaß, Loch = eckiger Stein.
- */
-export function adaptSpec(s: BrickSpec, changed: 'form' | 'hole' | 'height'): BrickSpec {
-  const out: BrickSpec = { ...s, rows: trimRows(s.rows) };
-  const { nx, ny } = gridSize(out);
-  const full = (w: number, d: number): string[] => Array.from({ length: d }, () => 'o'.repeat(w));
-  if (changed === 'form' && out.form !== 'normal') out.hole = false;
-  if (changed === 'form' && out.form === 'round' && brickProblem(out)) {
-    const n = Math.max(nx, ny) >= 3 ? 4 : Math.max(nx, ny) === 1 ? 1 : 2;
-    out.rows = full(n, n);
-  }
-  if (changed === 'form' && out.form === 'slope') {
-    if (out.height === 'plate') out.height = 'brick';
-    if (brickProblem(out)) out.rows = full(Math.max(1, nx || 2), Math.max(2, Math.min(MAX_CELLS, ny)));
-  }
-  if (changed === 'hole' && out.hole) {
-    out.form = 'normal';
-    if (out.height === 'plate') out.height = 'brick';
-  }
-  if (changed === 'height' && out.height === 'plate') {
-    out.hole = false;
-    if (out.form === 'slope') out.form = 'normal';
-  }
-  return out;
-}
-
 /** Leere Zeilen und Spalten am Rand entfernen. */
 export function trimRows(rows: string[]): string[] {
   const used = rows.map((r) => [...r].map((c) => c !== '.'));
@@ -153,16 +113,6 @@ export function brickProblem(s: BrickSpec): string | null {
   if (s.hole && s.form !== 'normal') return 'Ein Loch gibt es nur bei eckigen Steinen.';
   if (s.hole && s.height === 'plate') return 'Ein Loch braucht einen Stein, keine Platte.';
   return null;
-}
-
-/** Kurze Bezeichnung, z. B. "2 × 4 Stein". */
-export function describeBrick(s: BrickSpec): string {
-  const { nx, ny } = gridSize(s);
-  if (!nx) return '';
-  const a = Math.min(nx, ny);
-  const b = Math.max(nx, ny);
-  const name = s.form === 'round' ? 'Rundstein' : s.form === 'slope' ? 'Dachstein' : s.height === 'plate' ? 'Platte' : s.height === 'tall' ? 'hoher Stein' : 'Stein';
-  return `${a} × ${b} ${name}`;
 }
 
 // ---------- Geometrie ----------

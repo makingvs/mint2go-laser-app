@@ -278,7 +278,7 @@ export class Editor3d {
 
   /** Neuer Stein aus dem Fenster auf einen freien Platz im Noppenraster. */
   private async addBrick(): Promise<void> {
-    const spec = await openBrickDesigner(this.lastBrick);
+    const spec = await openBrickDesigner({ last: this.lastBrick });
     const made = spec && (await this.makeBrick(spec));
     if (!made) return;
     const spot = findFreeSpot(made, this.parts, this.printer.bed);
@@ -289,7 +289,7 @@ export class Editor3d {
   private async changeBrick(): Promise<void> {
     const p = this.selected();
     if (!p?.brick) return void explain(ICONS3D.brick, MSG.brickNoSelection);
-    const spec = await openBrickDesigner(p.brick);
+    const spec = await openBrickDesigner({ edit: p.brick });
     const made = spec && (await this.makeBrick(spec));
     if (!made) return;
     this.replace(p.id, snapBrick({ ...made, id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot }));
