@@ -1,9 +1,12 @@
 // Lehrkraft-Bereich der 3D-App (versteckt hinter langem Druck auf das Logo): Drucker (Bett, Düse), Standard-Dateiart,
 // Export aller Arbeiten aller Kinder. Die Einstellungen gelten für dieses Gerät.
 import { button, h, overlay } from '../../src/dom';
-import { saveFile } from '../../src/exporter';
+import { downloadFile, saveFile } from '../../src/exporter';
 import { ICONS } from '../../src/icons';
 import { openSaveDialog } from '../../src/saveDialog';
+import { bedCorner, shareMime, toStl } from './printExport';
+import { fitTest } from './brickExport';
+import { FIT_RANGE, FIT_STEP } from './bricks';
 import { buildZip3d } from './designIO';
 import { storage, type ExportFormat, type Settings } from './storage3d';
 
@@ -97,6 +100,28 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
     exportResult,
   );
 
+  // Klemmbausteine: Passung einstellen; die Passprobe sind fünf 2 x 2 Steine von locker (1 Mulde) bis fest (5 Mulden)
+  const fitResult = h('p', 'hint', 'Passprobe drucken, den Stein mit dem besten Halt suchen (Mulden vorn zählen: 1 = locker, 5 = fest, 3 = eingestellt) und die Passung um 0,05 mm je Mulde nach oben oder unten ändern. Danach speichern.');
+  const fitBlock = h('div', 'tform-block');
+  fitBlock.append(
+    h('b', '', 'Klemmbausteine'),
+    field('Passung (mm, größer = fester)', num(s.brickFit, (v) => (s.brickFit = v), -FIT_RANGE, FIT_RANGE, FIT_STEP)),
+    button('chip', 'Passprobe exportieren', async () => {
+      const model = await fitTest(s.bed, s.brickFit).catch(() => 'error' as const);
+      if (!model || model === 'error') {
+        fitResult.textContent = 'Die Passprobe konnte nicht berechnet werden.';
+        return;
+      }
+      const data = toStl(model, bedCorner(s.bed));
+      openSaveDialog({
+        ext: 'stl',
+        onSave: (name) => void saveFile(name, data, shareMime('stl')),
+        onDownload: (name) => downloadFile(name, data, shareMime('stl')),
+      });
+    }),
+    fitResult,
+  );
+
   const save = button('btn send', ICONS.check, async () => {
     try {
       const saved = await storage.putSettings(s);
@@ -124,6 +149,7 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
     field('Düse (mm)', num(s.nozzle, (v) => (s.nozzle = v), 0.1, 2, 0.1)),
     field('Standard-Dateiart', formats),
     hint,
+    fitBlock,
     exportBlock,
     reset,
   );

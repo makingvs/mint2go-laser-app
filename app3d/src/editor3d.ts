@@ -4,6 +4,8 @@ import { ICONS } from '../../src/icons';
 import { formatNumber, openNumpad } from '../../src/numpad';
 import type { Shape } from '../../src/geometry';
 import type { Bed } from './bed';
+import { openBrickDesigner } from './brickDialog';
+import { DEFAULT_BRICK, PITCH, coversPoint, deckZ, makeBrickPart, snapBrick, type BrickSpec } from './bricks';
 import { combine } from './csg';
 import { explain, openKindPicker, openProblems, openShapePicker, openShortcutHelp, openSketch, openTextDialog, pickSvg } from './dialogs3d';
 import { createDesign, packDesign, unpackDesign } from './designIO';
@@ -18,7 +20,7 @@ import { openFinish } from './werkstatt/dialogs3dw';
 import type { GuideState, Highlight, Snapshot } from './werkstatt/engine3d';
 import { projectByNumber } from './werkstatt/projects3d';
 import type { PartKind } from './mesh';
-import { MAX_SIZE, MIN_SIZE, applyDim, centered, cloneParts, createPart, findFreeSpot, isOutside, makeGearPart, makeOutlinePart, makeTubePart, newId, type DimField, type OutlineSize, type Part } from './model3d';
+import { MAX_SIZE, MIN_SIZE, applyDim, centered, cloneParts, createPart, findFreeSpot, isOutside, makeGearPart, makeOutlinePart, makeTubePart, newId, partBounds, type DimField, type OutlineSize, type Part } from './model3d';
 import { MSG, freeProblems } from './problems3d';
 import { buildFinal, printCheck } from './printExport';
 import { storage, type Design, type ExportFormat, type Profile, type Settings } from './storage3d';
@@ -85,6 +87,9 @@ export class Editor3d {
   private figCheck: FigureCheck | null = null;
   private figTimer: number | undefined;
   private figSeq = 0;
+  /** zuletzt gebauter Stein: damit beginnt das Fenster beim nächsten Mal */
+  private lastBrick: BrickSpec = DEFAULT_BRICK;
+  private brickBtn: { add: HTMLButtonElement; edit: HTMLButtonElement } | null = null;
 
   constructor(private o: EditorOptions) {
     this.printer = o.settings;
@@ -124,6 +129,13 @@ export class Editor3d {
     const textLabel = this.fig ? 'Buchstabe' : 'Text';
     this.railBtn.text = button('btn labeled tool', lab(ICONS.text, textLabel), () => void this.drawText(), textLabel);
     this.railBtn.svg = button('btn labeled tool', lab(ICONS.svgUp, 'SVG'), () => this.drawSvg(), 'SVG-Datei');
+    if (this.design.bricks) {
+      this.brickBtn = {
+        add: button('btn labeled tool', lab(ICONS3D.brick, 'Stein'), () => void this.addBrick(), 'Neuer Stein'),
+        edit: button('btn labeled tool', lab(ICONS3D.brick, 'Ändern'), () => void this.changeBrick(), 'Stein ändern'),
+      };
+      rail.append(this.brickBtn.add);
+    }
     if (this.fig) rail.append(this.railBtn.body, this.railBtn.shapes, this.railBtn.draw, this.railBtn.text);
     else rail.append(this.railBtn.body, h('div', 'rail-sep'), this.railBtn.shapes, this.railBtn.draw, this.railBtn.text, this.railBtn.svg);
 
@@ -132,7 +144,7 @@ export class Editor3d {
     this.railBtn.tilt = button('btn labeled tool', lab(ICONS3D.tilt, 'Kippen'), () => this.toggleTilt(), 'Kippen');
     this.railBtn.mirror = button('btn labeled tool', lab(ICONS3D.mirror, 'Spiegeln'), () => this.mirror(), 'Spiegeln');
     this.railBtn.align = button('btn labeled tool', lab(ICONS3D.align, 'Ausrichten'), () => this.align(), 'Ausrichten');
-    right.append(this.railBtn.tilt, this.railBtn.mirror, this.railBtn.align);
+    right.append(...(this.brickBtn ? [this.brickBtn.edit] : []), this.railBtn.tilt, this.railBtn.mirror, this.railBtn.align);
 
     const stage = h('div', 'stage');
     this.stage = stage;
@@ -147,9 +159,12 @@ export class Editor3d {
       commit: () => this.commit(),
     });
     if (this.fig) this.view.setFixed(new Set(this.parts.filter(isBase).map((p) => p.id))); // Sockel: keine Griffe, nicht verschiebbar
+    if (this.design.bricks) this.view.setHomeZoom(2.4); // Steine sind klein: näher heran
     this.refresh();
     this.startGuide();
     this.scheduleFigureCheck();
+    // Eine leere Arbeit mit Klemmbausteinen beginnt gleich mit dem ersten Stein
+    if (this.design.bricks && !this.parts.length) window.setTimeout(() => void this.addBrick(), 0);
     // Beim Wechseln der App/Schließen sofort sichern
     document.addEventListener('visibilitychange', this.onHide);
     document.addEventListener('keydown', this.onKey);
@@ -190,7 +205,7 @@ export class Editor3d {
       this.dirty = false;
       try {
         const thumb = this.view.snapshot() ?? undefined;
-        this.design = packDesign({ id: this.design.id, created: this.design.created, thumb, guide: this.design.guide, figure: this.design.figure }, this.parts);
+        this.design = packDesign({ id: this.design.id, created: this.design.created, thumb, guide: this.design.guide, figure: this.design.figure, bricks: this.design.bricks }, this.parts);
         await storage.saveDesign(this.o.profile.id, this.design);
         this.everSaved = true;
       } catch {
@@ -241,11 +256,66 @@ export class Editor3d {
       this.commit();
       return;
     }
+    if (p.brick && (field === 'w' || field === 'd' || field === 'h')) return; // ein Stein ändert seine Größe nur über "Ändern"
     const top = this.fig ? (field === 'h' ? maxHeightAt(p.z) : this.bed.width) : MAX_SIZE; // Spielfigur: höchstens 30 mm hoch, nicht breiter als die Fläche
     const range = field === 'rot' ? [0, 359.9] : field === 'z' ? [0, this.bed.height] : [MIN_SIZE, top];
     const v = await openNumpad({ icon: meta.icon, value: p[field], unit: meta.unit, min: range[0], max: range[1] });
     if (v === null) return;
-    this.replace(p.id, applyDim(p, field, v, this.lock, this.bed));
+    this.replace(p.id, snapBrick(applyDim(p, field, v, this.lock, this.bed)));
+    this.commit();
+  }
+
+  // ---------- Klemmbausteine ----------
+  private async makeBrick(spec: BrickSpec): Promise<Part | null> {
+    const busy = busyOverlay();
+    const p = await makeBrickPart(spec).catch(() => null);
+    busy.close();
+    if (p) this.lastBrick = p.brick!;
+    else void explain(ICONS.warn, MSG.brickFailed);
+    return p;
+  }
+
+  /** Neuer Stein aus dem Fenster auf einen freien Platz im Noppenraster. */
+  private async addBrick(): Promise<void> {
+    const spec = await openBrickDesigner(this.lastBrick);
+    const made = spec && (await this.makeBrick(spec));
+    if (!made) return;
+    const spot = findFreeSpot(made, this.parts, this.printer.bed);
+    this.insert(snapBrick({ ...made, x: spot.x, y: spot.y }));
+  }
+
+  /** Den gewählten Stein neu zusammenstellen; er bleibt an seinem Platz. */
+  private async changeBrick(): Promise<void> {
+    const p = this.selected();
+    if (!p?.brick) return void explain(ICONS3D.brick, MSG.brickNoSelection);
+    const spec = await openBrickDesigner(p.brick);
+    const made = spec && (await this.makeBrick(spec));
+    if (!made) return;
+    this.replace(p.id, snapBrick({ ...made, id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot }));
+    this.commit();
+  }
+
+  /** Stein, auf den ein neuer Körper gesetzt wird: der gewählte Stein oder der, auf dem der gewählte Aufsatz sitzt. */
+  private deckTarget(): Part | undefined {
+    const s = this.selected();
+    if (!s) return undefined;
+    if (s.brick) return s;
+    return this.parts.find((q) => q.brick && !q.hole && Math.abs(s.z - deckZ(q)) < 0.05 && coversPoint(q, s.x, s.y));
+  }
+
+  /** Aufsatz: in die Mitte des Steins, so groß, dass er darauf passt; die Noppen darunter verschwinden im Aufsatz. */
+  private onDeck(part: Part, brick: Part): Part {
+    const b = partBounds(brick);
+    const f = Math.min(1, (b.max[0] - b.min[0]) / part.w, (b.max[1] - b.min[1]) / part.d);
+    const r1 = (v: number): number => Math.round(v * 10) / 10;
+    const sized = f < 1 ? { ...part, w: r1(part.w * f), d: r1(part.d * f), h: part.kind === 'extrude' ? part.h : r1(part.h * f) } : part;
+    return { ...sized, x: (b.min[0] + b.max[0]) / 2, y: (b.min[1] + b.max[1]) / 2, z: deckZ(brick) };
+  }
+
+  /** Neuen Körper aufnehmen und wählen. */
+  private insert(p: Part): void {
+    this.parts = [...this.parts, p];
+    this.selectedId = p.id;
     this.commit();
   }
 
@@ -274,6 +344,8 @@ export class Editor3d {
 
   private add(kind: PartKind): void {
     if (this.fig) return this.placeOnBase(makeFigureKind(kind));
+    const deck = this.deckTarget();
+    if (deck) return this.insert(this.onDeck(createPart(kind), deck));
     const spot = findFreeSpot(kind, this.parts, this.printer.bed);
     const p = createPart(kind, spot.x, spot.y);
     this.parts = [...this.parts, p];
@@ -340,6 +412,8 @@ export class Editor3d {
 
   /** Röhre oder Zahnrad auf einen freien Platz setzen. */
   private addSpecial(part: Part): void {
+    const deck = this.deckTarget();
+    if (deck) return this.insert(this.onDeck(part, deck));
     const spot = findFreeSpot(part, this.parts, this.printer.bed);
     const p = { ...part, x: spot.x, y: spot.y };
     this.parts = [...this.parts, p];
@@ -375,7 +449,9 @@ export class Editor3d {
     const probe = makeOutlinePart(shape, size, height, this.bed, 0, 0, tag);
     if (!probe) return void explain(ICONS.warn, MSG.drawEmpty);
     let p: Part;
+    const deck = this.fig ? undefined : this.deckTarget();
     if (this.fig) p = this.dropOnto(probe); // Spielfigur: Mitte des Sockels
+    else if (deck) p = this.onDeck(probe, deck); // Aufsatz auf den gewählten Stein
     else {
       const spot = findFreeSpot(probe, this.parts, this.printer.bed);
       p = { ...probe, x: spot.x, y: spot.y };
@@ -453,7 +529,8 @@ export class Editor3d {
     const [dx, dy] = arrowDelta(dir, this.view.yaw);
     const others = this.parts.filter((q) => q.id !== p.id);
     const resting = !p.hole && Math.abs(p.z - supportHeight(p, others, p)) < 0.05;
-    let next: Part = { ...p, x: p.x + dx * step, y: p.y + dy * step };
+    const dist = p.brick ? PITCH * (step > 1 ? 2 : 1) : step; // Steine: ein oder zwei Noppen weit
+    let next: Part = snapBrick({ ...p, x: p.x + dx * dist, y: p.y + dy * dist });
     if (resting) next = { ...next, z: supportHeight(next, others, p) };
     this.replace(p.id, next);
     this.commit();
@@ -463,7 +540,8 @@ export class Editor3d {
   private setDim(field: 'z' | 'rot', delta: number): void {
     const p = this.selected();
     if (!p || isBase(p)) return;
-    this.replace(p.id, applyDim(p, field, p[field] + delta, this.lock, this.bed));
+    const by = field === 'rot' && p.brick ? Math.sign(delta) * 90 : delta; // Steine drehen in Vierteln
+    this.replace(p.id, snapBrick(applyDim(p, field, p[field] + by, this.lock, this.bed)));
     this.commit();
   }
 
@@ -480,7 +558,7 @@ export class Editor3d {
     if (!this.clip) return;
     this.pasteCount += 1;
     const off = 10 * this.pasteCount;
-    const c: Part = { ...cloneParts([this.clip])[0], id: newId(), x: this.clip.x + off, y: this.clip.y - off };
+    const c: Part = snapBrick({ ...cloneParts([this.clip])[0], id: newId(), x: this.clip.x + off, y: this.clip.y - off });
     this.parts = [...this.parts, c];
     this.selectedId = c.id;
     this.commit();
@@ -492,7 +570,12 @@ export class Editor3d {
     // Wurde dieser Körper selbst als Kopie gemacht und verschoben, springt die neue Kopie gleich weit
     const srcId = this.copyOf.get(p.id);
     const [dx, dy, dz] = copyOffset(p, srcId ? this.parts.find((q) => q.id === srcId) : undefined);
-    const c: Part = { ...p, id: newId(), x: p.x + dx, y: p.y + dy, z: p.z + dz };
+    let c: Part = { ...p, id: newId(), x: p.x + dx, y: p.y + dy, z: p.z + dz };
+    if (p.brick) {
+      // ein kopierter Stein kommt auf einen freien Platz im Raster
+      const spot = findFreeSpot(p, this.parts, this.printer.bed);
+      c = snapBrick({ ...c, x: spot.x, y: spot.y, z: 0 });
+    }
     this.copyOf.set(c.id, p.id);
     this.parts = [...this.parts, c];
     this.selectedId = c.id;
@@ -513,7 +596,7 @@ export class Editor3d {
     // lag der Körper auf etwas (z. B. Text auf einem Quader), landet er in der Mitte auf dem, was dort ist
     const others = this.parts.filter((q) => q.id !== p.id);
     const resting = Math.abs(p.z - supportHeight(p, others, p)) < 0.05;
-    const moved = centered(p);
+    const moved = snapBrick(centered(p));
     this.replace(p.id, resting ? restOn(moved, others, p) : moved);
     this.commit();
   }
@@ -543,7 +626,10 @@ export class Editor3d {
     const sel = this.selected();
     const base = !!sel && isBase(sel);
     this.dims.classList.toggle('off', !sel);
-    for (const [f, b] of this.dimBtns) b.disabled = base && f !== 'w' && f !== 'd'; // Sockel: nur der Durchmesser
+    const brick = !!sel?.brick;
+    // Sockel: nur der Durchmesser; Klemmbaustein: Größe nur über "Ändern"
+    for (const [f, b] of this.dimBtns) b.disabled = (base && f !== 'w' && f !== 'd') || (brick && (f === 'w' || f === 'd' || f === 'h'));
+    this.brickBtn?.edit.classList.toggle('soft', !brick);
     for (const d of DIMS) this.dimEls.get(d.field)!.textContent = sel ? formatNumber(sel[d.field]) : '–';
     this.lockBtn.classList.toggle('active', this.lock);
     this.lockBtn.innerHTML = this.lock ? ICONS.lock : ICONS.unlock;
@@ -551,10 +637,11 @@ export class Editor3d {
     this.btn.redo.disabled = !this.history.canRedo;
     this.btn.copy.disabled = !sel || base;
     this.btn.del.disabled = !sel || base;
-    this.btn.hole.disabled = !sel;
+    this.btn.hole.disabled = !sel || brick;
     this.btn.hole.classList.toggle('active', !!sel?.hole);
     this.btn.merge.classList.toggle('soft', !sel); // nicht gesperrt: ohne Auswahl erklärt die Taste, was zu tun ist
-    for (const k of ['tilt', 'mirror', 'align'] as const) this.railBtn[k].disabled = !sel;
+    for (const k of ['tilt', 'mirror', 'align'] as const) this.railBtn[k].disabled = !sel || brick;
+    if (brick && this.tiltPanel) this.closeTilt();
     if (!sel && this.tiltPanel) this.closeTilt();
     this.status.classList.toggle('bad', outside.size > 0 || !!wrong);
     this.coach?.update();

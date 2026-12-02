@@ -3,6 +3,7 @@
 // im Arbeitsspeicher weiter, dann gehen Arbeiten beim Schließen verloren – `storage.persistent` zeigt das an.
 import { safeName } from '../../src/names';
 import { DEFAULT_PRINTER, normalizePrinter, type PrinterSettings } from './bed';
+import { FIT_RANGE } from './bricks';
 import type { Part } from './model3d';
 import type { GuideState } from './werkstatt/engine3d';
 
@@ -14,12 +15,14 @@ export interface Profile {
 
 export type ExportFormat = 'stl' | '3mf';
 
-/** Einstellungen je Gerät (Lehrkraft-Bereich): Drucker und Standard-Dateiart. */
+/** Einstellungen je Gerät (Lehrkraft-Bereich): Drucker, Standard-Dateiart und Passung der Klemmbausteine. */
 export interface Settings extends PrinterSettings {
   format: ExportFormat;
+  /** Passung der Klemmbausteine in mm (positiv = klemmt fester), siehe bricks.ts und Passprobe */
+  brickFit: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { ...DEFAULT_PRINTER, format: 'stl' };
+export const DEFAULT_SETTINGS: Settings = { ...DEFAULT_PRINTER, format: 'stl', brickFit: 0 };
 
 /** Netz eines vereinten Körpers, kompakt gespeichert (siehe meshStore.ts). */
 export interface StoredMesh {
@@ -40,6 +43,8 @@ export interface Design {
   guide?: GuideState;
   /** Spielfigur (Sockel + Formen, höchstens 30 mm; siehe figure.ts); der Export prüft Höhe, Überhang und Zusammenhalt */
   figure?: true;
+  /** Arbeit mit Klemmbausteinen: in der linken Leiste gibt es die Taste "Stein" (siehe bricks.ts) */
+  bricks?: true;
 }
 
 export type StoredDesign = Design & { profile: string };
@@ -129,9 +134,10 @@ async function remove(store: StoreName, key: string): Promise<void> {
 
 /** Prüft und begrenzt Einstellungen (Bett, Düse, Dateiart). */
 export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
-  const o = (input && typeof input === 'object' ? input : {}) as { format?: unknown };
+  const o = (input && typeof input === 'object' ? input : {}) as { format?: unknown; brickFit?: unknown };
   const printer = normalizePrinter(input, base);
-  return { ...printer, format: o.format === 'stl' || o.format === '3mf' ? o.format : base.format };
+  const fit = typeof o.brickFit === 'number' && Number.isFinite(o.brickFit) ? Math.min(FIT_RANGE, Math.max(-FIT_RANGE, o.brickFit)) : base.brickFit;
+  return { ...printer, format: o.format === 'stl' || o.format === '3mf' ? o.format : base.format, brickFit: fit };
 }
 
 let configRaw: Promise<unknown> | null = null;

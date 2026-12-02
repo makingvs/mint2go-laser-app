@@ -1,6 +1,7 @@
 // Körper auf dem Druckbett (reine Rechnung). Maße in mm, Koordinaten wie in bed.ts (Ursprung Mitte Bett, z oben).
 import type { Shape } from '../../src/geometry';
 import { fitsInBuildVolume, type Bed, type Box3 } from './bed';
+import type { BrickSpec } from './bricks';
 import { normalizeOutline, outlineMesh } from './extrude';
 import { KIND_SIZE, unitMesh, type PartKind, type TriMesh } from './mesh';
 import { getMesh } from './meshStore';
@@ -25,6 +26,8 @@ export interface Part {
   tag?: string;
   /** Zahnrad: Anzahl der Zähne */
   teeth?: number;
+  /** Klemmbaustein (bricks.ts): Aufbau des Steins; der Körper selbst ist ein Netz (kind 'mesh') */
+  brick?: BrickSpec;
   /** Wie weit der Körper gekippt wurde (Grad um die x- und die y-Achse, zusammengezählt; siehe transform.ts) */
   tilt?: { x: number; y: number };
   x: number; // Mitte, mm

@@ -10,6 +10,7 @@ import { svgToShape } from '../../src/svgImport';
 import { GLYPH_HEIGHT, textShape } from '../../src/text';
 import { grayFromRGBA, traceGray } from '../../src/trace';
 import { ICONS3D, KIND_ICONS, SPECIAL_ICONS } from './icons3d';
+import type { BrickLayout } from './brickExport';
 import { problemText, type FigureCheck } from './figure';
 import { MSG, thinText } from './problems3d';
 import { SHORTCUT_HELP } from './shortcuts3d';
@@ -448,6 +449,26 @@ export function openProblems(items: { icon: string; text: string }[]): Promise<v
     o.root.addEventListener('click', (e) => {
       if (e.target === o.root) done();
     });
+  });
+}
+
+/** Arbeit mit mehreren Klemmbausteinen: einzeln nebeneinander drucken (zum Stecken) oder alles als ein festes Stück. null = abgebrochen. */
+export function openLayoutChoice(): Promise<BrickLayout | null> {
+  return new Promise((resolve) => {
+    const o = overlay('overlay-dim');
+    const panel = h('div', 'panel layout-panel');
+    const done = (v: BrickLayout | null) => {
+      o.close();
+      resolve(v);
+    };
+    const head = h('div', 'panel-head');
+    head.append(button('btn', ICONS.cross, () => done(null), 'Abbrechen'), h('div', 'spacer'));
+    const card = (v: BrickLayout, icon: string, title: string, text: string) =>
+      button('layout-card', `<span class="layout-ico">${icon}</span><b>${title}</b><span>${text}</span>`, () => done(v), title);
+    const row = h('div', 'layout-row');
+    row.append(card('single', ICONS3D.loose, 'Einzeln', 'Jeder Stein für sich. Nach dem Drucken zusammenstecken.'), card('one', ICONS3D.merge, 'Ein Stück', 'Alles fest verbunden, so wie gebaut.'));
+    panel.append(head, row);
+    o.root.append(panel);
   });
 }
 

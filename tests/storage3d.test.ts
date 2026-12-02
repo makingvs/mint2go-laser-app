@@ -43,7 +43,8 @@ describe('Speicher der 3D-App', () => {
   });
 
   it('Einstellungen: Bett, Düse und Dateiart mit Grenzen, zurücksetzen', async () => {
-    const saved = await storage.putSettings({ bed: { width: 256, depth: 5000, height: 256 }, nozzle: 0.6, format: '3mf' });
+    const saved = await storage.putSettings({ bed: { width: 256, depth: 5000, height: 256 }, nozzle: 0.6, format: '3mf', brickFit: 5 });
+    expect(saved.brickFit).toBe(0.2); // Passung der Klemmbausteine wird begrenzt
     expect(saved.bed).toEqual({ width: 256, depth: 1000, height: 256 });
     expect(saved.nozzle).toBe(0.6);
     expect(saved.format).toBe('3mf');

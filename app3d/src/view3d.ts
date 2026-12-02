@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Bed } from './bed';
+import { snapBrick } from './bricks';
 import { closestZOnVertical, liftHandleXY, liftZ, rayPlaneZ, resizeFromGround, resizeHeight, rotateFromGround } from './gizmo';
 import { meshOf, partBounds, snap, type Part } from './model3d';
 import { snapToCenters, supportHeight } from './support';
@@ -146,8 +147,16 @@ export class View3d {
     return this.orbit.yaw;
   }
 
+  private homeZoom = 1;
+
+  /** Startansicht näher heran (Klemmbausteine sind klein); gilt auch für die Taste "Ansicht". */
+  setHomeZoom(factor: number): void {
+    this.homeZoom = factor;
+    this.resetView();
+  }
+
   resetView(): void {
-    this.orbit = defaultOrbit(this.bed);
+    this.orbit = orbitZoom(defaultOrbit(this.bed), this.homeZoom, this.bed);
     this.invalidate();
   }
 
@@ -364,6 +373,7 @@ export class View3d {
     };
     const mid = new THREE.Vector3(p.x, p.y, p.z + p.h / 2);
     const k = pxToWorld(mid); // mm pro Pixel in Höhe des Körpers
+    for (const m of [this.hSize, this.hitSize, this.hHeight, this.hitHeight]) m.visible = !p.brick;
     // Höhe: über der Mitte
     const top = new THREE.Vector3(p.x, p.y, p.z + p.h);
     top.z += GAP_HEIGHT * pxToWorld(top);
@@ -427,7 +437,8 @@ export class View3d {
 
   private pickHandle(): DragKind | null {
     if (!this.handles.visible) return null;
-    const hits = this.raycaster.intersectObjects([this.hitSize, this.hitHeight, this.hitRotate, this.hitLift], false);
+    // ausgeblendete Griffe (Steine: Größe und Höhe) zählen nicht
+    const hits = this.raycaster.intersectObjects([this.hitSize, this.hitHeight, this.hitRotate, this.hitLift].filter((o) => o.visible), false);
     if (!hits.length) return null;
     const o = hits[0].object;
     return o === this.hitSize ? 'size' : o === this.hitHeight ? 'height' : o === this.hitLift ? 'lift' : 'rotate';
@@ -553,11 +564,12 @@ export class View3d {
       if (dr.kind === 'move') {
         const others = this.others(s.id);
         // auf ganze mm, Mitte auf Mitte einrasten, und falls er auflag: auf die neue Auflage fallen (z. B. Text auf einen Quader)
-        next = snapToCenters({ ...s, x: snap(g[0] + dr.offset[0]), y: snap(g[1] + dr.offset[1]) }, others);
+        const moved = { ...s, x: snap(g[0] + dr.offset[0]), y: snap(g[1] + dr.offset[1]) };
+        next = s.brick ? snapBrick({ ...s, x: g[0] + dr.offset[0], y: g[1] + dr.offset[1] }) : snapToCenters(moved, others); // Steine rasten im Noppenraster ein
         if (dr.resting) next = { ...next, z: supportHeight(next, others, s) };
       }
       else if (dr.kind === 'size') next = resizeFromGround(s, dr.grab, g, this.lock);
-      else next = rotateFromGround(s, dr.grab, g);
+      else next = s.brick ? snapBrick(rotateFromGround(s, dr.grab, g, 90)) : rotateFromGround(s, dr.grab, g);
     }
     if (next) {
       next = { ...next, w: Math.round(next.w * 10) / 10, d: Math.round(next.d * 10) / 10, h: Math.round(next.h * 10) / 10 };

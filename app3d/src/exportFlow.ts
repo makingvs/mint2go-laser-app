@@ -5,8 +5,9 @@ import { downloadFile, saveFile } from '../../src/exporter';
 import { ICONS } from '../../src/icons';
 import { openSaveDialog } from '../../src/saveDialog';
 import type { PrinterSettings } from './bed';
+import { brickGroups, buildBrickModel, hasBricks, type BrickLayout } from './brickExport';
 import { figureCheck } from './figure';
-import { explain, openExportPanel } from './dialogs3d';
+import { explain, openExportPanel, openLayoutChoice } from './dialogs3d';
 import type { Part } from './model3d';
 import { MSG } from './problems3d';
 import { bedCorner, buildFinal, printCheck, shareMime, to3mf, toStl } from './printExport';
@@ -22,11 +23,24 @@ export function busyOverlay(): { close: () => void } {
 /**
  * Liefert die gewählte Dateiart (zum Merken) oder null, wenn nichts exportiert wurde.
  * `figure`: Spielfigur – die Prüfung (30 mm, Überhang, lose Teile ...) sperrt den Export, bis alles in Ordnung ist.
- * Wenn etwas nicht geht, steht in einem Fenster, warum.
+ * Wenn etwas nicht geht, steht in einem Fenster, warum. Arbeiten mit Klemmbausteinen: einzeln oder als ein Stück,
+ * jeder Stein mit der Passung `brickFit`.
  */
-export async function exportParts(parts: Part[], printer: PrinterSettings, format: ExportFormat, figure = false): Promise<ExportFormat | null> {
+export async function exportParts(source: Part[], printer: PrinterSettings & { brickFit?: number }, format: ExportFormat, figure = false): Promise<ExportFormat | null> {
+  let layout: BrickLayout | null = null;
+  if (!figure && hasBricks(source)) {
+    layout = brickGroups(source).length > 1 ? await openLayoutChoice() : 'single';
+    if (!layout) return null;
+  }
   const busy = busyOverlay();
-  const model = await buildFinal(parts).catch(() => 'error' as const);
+  let parts = source;
+  const model = await (layout
+    ? buildBrickModel(source, printer.bed, layout, printer.brickFit ?? 0).then((r) => {
+        parts = r.parts;
+        return r.model;
+      })
+    : buildFinal(source)
+  ).catch(() => 'error' as const);
   busy.close();
   if (model === 'error') {
     void explain(ICONS.warn, MSG.exportBroken);
