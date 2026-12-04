@@ -1032,6 +1032,13 @@ input {
   font-size: 18px;
   color: #4d597c;
 }
+.fit-caption {
+  text-align: center;
+  font-weight: 800;
+  font-size: 15px;
+  color: #6b7596;
+  margin-bottom: -6px;
+}
 .fit-row {
   display: flex;
   justify-content: center;
@@ -1060,9 +1067,14 @@ input {
   filter: grayscale(0.8);
   box-shadow: none;
 }
+@media (max-height: 640px) {
+  .fit-panel .fit-chip {
+    height: 68px;
+  }
+}
 .fit-no {
   display: block;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
 }
 

@@ -2,7 +2,7 @@ import '@fontsource-variable/jost';
 import './shared.css';
 import '../../src/guided/guided.css';
 import './style3d.css';
-import { openFitNumber } from './brickDialog';
+import { openFitNumbers } from './brickDialog';
 import { createBrickDesign, createDesign, createFigureDesign } from './designIO';
 import { Editor3d } from './editor3d';
 import { galleryScreen, profileScreen } from './screens3d';
@@ -59,12 +59,13 @@ async function showWerkstatt(profile: Profile): Promise<void> {
   });
 }
 
-/** Klemmbausteine: ohne den Passwert (von der Lehrperson) startet kein Projekt. */
+/** Klemmbausteine: ohne Passwert und Noppenwert (von der Lehrperson) startet kein Projekt. */
 async function openBricks(profile: Profile, design: Design): Promise<void> {
-  if (!design.brickNumber) {
-    const n = await openFitNumber();
+  if (!design.brickNumber || !design.studNumber) {
+    const n = await openFitNumbers({ fit: design.brickNumber, studs: design.studNumber });
     if (n === null) return;
-    design.brickNumber = n;
+    design.brickNumber = n.fit;
+    design.studNumber = n.studs;
     if (design.parts.length) await storage.saveDesign(profile.id, design).catch(() => undefined); // ältere Arbeit: gleich merken
   }
   openEditor(profile, design);

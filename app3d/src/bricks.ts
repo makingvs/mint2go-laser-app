@@ -30,6 +30,17 @@ export function fitOfNumber(n: number | undefined): number {
   return Math.round((v - FIT_DEFAULT) * FIT_STEP * 100) / 100;
 }
 
+// Noppenwert: eigene Zahl für die Dicke der Noppen oben. Der Drucker macht sie lockerer als gezeichnet (Test im Dezember
+// 2026: mit 4,7 bis 4,9 mm fiel alles ab, während die Unterseite passte), daher getrennt vom Passwert. 1 = 5,0 ... 5 = 5,4 mm.
+export const STUD_FIRST = 5.0;
+export const STUD_STEP = 0.1;
+
+/** Durchmesser der gedruckten Noppen zur Nummer (fehlt sie oder ist sie ungültig: die mittlere). */
+export function studOfNumber(n: number | undefined): number {
+  const v = typeof n === 'number' && FIT_NUMBERS.includes(n) ? n : FIT_DEFAULT;
+  return Math.round((STUD_FIRST + (v - 1) * STUD_STEP) * 100) / 100;
+}
+
 export type BrickHeight = 'plate' | 'brick' | 'tall';
 export type BrickForm = 'normal' | 'round' | 'slope';
 
@@ -117,12 +128,13 @@ export function brickProblem(s: BrickSpec): string | null {
 
 // ---------- Geometrie ----------
 /**
- * Baut den Körper. `fit` = Passung in mm (positiv = klemmt fester: dickere Noppen und Rohre, dickere Wand),
+ * Baut den Körper. `fit` = Passung der Unterseite in mm (positiv = klemmt fester: dickere Rohre und Zapfen, dickere Wand),
  * `play` = Spiel an den Außenseiten (0, wenn mehrere Steine zu einem Stück verschmelzen sollen),
  * `marks` = so viele kleine Mulden an der Vorderseite (um die Steine der Passprobe auseinanderzuhalten),
+ * `studD` = Durchmesser der Noppen oben (am Bildschirm das Normmaß, beim Export nach dem Noppenwert),
  * `massive` = ohne Hohlraum unten (gestapelte Steine in "ein Stück": sonst entstünden eingeschlossene Hohlräume).
  */
-function build(m: ManifoldToplevel, s: BrickSpec, fit: number, play: number, marks: number, massive: boolean): Manifold {
+function build(m: ManifoldToplevel, s: BrickSpec, fit: number, play: number, marks: number, massive: boolean, studD: number): Manifold {
   const owned: { delete(): void }[] = [];
   const keep = <T extends { delete(): void }>(x: T): T => {
     owned.push(x);
@@ -191,7 +203,7 @@ function build(m: ManifoldToplevel, s: BrickSpec, fit: number, play: number, mar
 
     const solid: Manifold[] = [body];
     if (ribs.length) solid.push(keep(union(ribs).intersect(outer))); // nichts ragt aus dem Stein heraus
-    const studs = list.filter((c) => c.stud).map((c) => cylinder(STUD_H + 0.01, STUD_D + fit, c.x, c.y, H - 0.01));
+    const studs = list.filter((c) => c.stud).map((c) => cylinder(STUD_H + 0.01, studD, c.x, c.y, H - 0.01));
     if (studs.length) solid.push(union(studs));
     let result = union(solid);
     for (let i = 0; i < marks; i++) {
@@ -208,10 +220,10 @@ function build(m: ManifoldToplevel, s: BrickSpec, fit: number, play: number, mar
 }
 
 /** Neuen Stein als Körper (Netz) erzeugen, Mitte im Ursprung, auf dem Bett. */
-export async function makeBrickPart(spec: BrickSpec, fit = 0, play = PLAY, marks = 0, massive = false): Promise<Part> {
+export async function makeBrickPart(spec: BrickSpec, fit = 0, play = PLAY, marks = 0, massive = false, studD = STUD_D): Promise<Part> {
   const m = await loadManifold();
   const s: BrickSpec = { ...spec, rows: trimRows(spec.rows) };
-  const man = build(m, s, fit, play, marks, massive);
+  const man = build(m, s, fit, play, marks, massive, studD);
   try {
     const p = meshPart(man);
     return { ...p, x: 0, y: 0, z: 0, brick: s, tag: 'brick' };
@@ -221,8 +233,8 @@ export async function makeBrickPart(spec: BrickSpec, fit = 0, play = PLAY, marks
 }
 
 /** Denselben Stein (Platz und Drehung wie `p`) neu erzeugen, z. B. mit der Passung beim Export. */
-export async function rebuildBrick(p: Part, fit: number, play = PLAY, massive = false): Promise<Part> {
-  const fresh = await makeBrickPart(p.brick!, fit, play, 0, massive);
+export async function rebuildBrick(p: Part, fit: number, play = PLAY, massive = false, studD = STUD_D): Promise<Part> {
+  const fresh = await makeBrickPart(p.brick!, fit, play, 0, massive, studD);
   return { ...fresh, id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot };
 }
 

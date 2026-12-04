@@ -4,7 +4,7 @@ import { ICONS } from '../../src/icons';
 import { formatNumber, openNumpad } from '../../src/numpad';
 import type { Shape } from '../../src/geometry';
 import type { Bed } from './bed';
-import { openBrickDesigner, openFitNumber } from './brickDialog';
+import { openBrickDesigner, openFitNumbers } from './brickDialog';
 import { DEFAULT_BRICK, PITCH, coversPoint, deckZ, makeBrickPart, snapBrick, type BrickSpec } from './bricks';
 import { combine } from './csg';
 import { explain, openKindPicker, openProblems, openShapePicker, openShortcutHelp, openSketch, openTextDialog, pickSvg } from './dialogs3d';
@@ -133,7 +133,7 @@ export class Editor3d {
       this.brickBtn = {
         add: button('btn labeled tool', lab(ICONS3D.brick, 'Stein'), () => void this.addBrick(), 'Neuer Stein'),
         edit: button('btn labeled tool', lab(ICONS3D.brick, 'Ändern'), () => void this.changeBrick(), 'Stein ändern'),
-        fit: button('btn labeled tool', this.fitLabel(), () => void this.changeFitNumber(), 'Passwert ändern'),
+        fit: button('btn labeled tool', this.fitLabel(), () => void this.changeFitNumbers(), 'Passwerte ändern'),
       };
       rail.append(this.brickBtn.add);
     }
@@ -206,7 +206,7 @@ export class Editor3d {
       this.dirty = false;
       try {
         const thumb = this.view.snapshot() ?? undefined;
-        this.design = packDesign({ id: this.design.id, created: this.design.created, thumb, guide: this.design.guide, figure: this.design.figure, bricks: this.design.bricks, brickNumber: this.design.brickNumber }, this.parts);
+        this.design = packDesign({ id: this.design.id, created: this.design.created, thumb, guide: this.design.guide, figure: this.design.figure, bricks: this.design.bricks, brickNumber: this.design.brickNumber, studNumber: this.design.studNumber }, this.parts);
         await storage.saveDesign(this.o.profile.id, this.design);
         this.everSaved = true;
       } catch {
@@ -297,14 +297,15 @@ export class Editor3d {
   }
 
   private fitLabel(): string {
-    return lab(`<b class="fit-no">${this.design.brickNumber ?? '?'}</b>`, 'Passwert');
+    return lab(`<b class="fit-no">${this.design.brickNumber ?? '?'}·${this.design.studNumber ?? '?'}</b>`, 'Passwert');
   }
 
-  /** Passwert ändern (z. B. wenn die Lehrperson eine andere Zahl nennt). */
-  private async changeFitNumber(): Promise<void> {
-    const n = await openFitNumber(this.design.brickNumber);
+  /** Passwert und Noppenwert ändern (z. B. wenn die Lehrperson andere Zahlen nennt). */
+  private async changeFitNumbers(): Promise<void> {
+    const n = await openFitNumbers({ fit: this.design.brickNumber, studs: this.design.studNumber });
     if (n === null || !this.brickBtn) return;
-    this.design.brickNumber = n;
+    this.design.brickNumber = n.fit;
+    this.design.studNumber = n.studs;
     this.brickBtn.fit.innerHTML = this.fitLabel();
     this.scheduleSave();
   }
@@ -393,7 +394,7 @@ export class Editor3d {
   // ---------- Exportieren ----------
   /** Druckprüfung zeigen, Dateiart wählen, Dateiname vom Kind tippen lassen, speichern (STL/3MF). */
   private async exportModel(): Promise<void> {
-    const f = await exportParts(this.parts, this.printer, this.format, this.fig, this.design.brickNumber);
+    const f = await exportParts(this.parts, this.printer, this.format, this.fig, this.design.brickNumber, this.design.studNumber);
     if (f) {
       this.format = f;
       this.exported = true; // für die Werkstatt: abgeschickt
