@@ -2,7 +2,7 @@
 // oder "einzeln" (jeder Stein mit seinen Aufsätzen flach nebeneinander auf dem Druckbett, zum Zusammenstecken).
 // Beim Export bekommt jeder Stein die Passung zum Passwert der Arbeit. Dazu die Passprobe.
 import type { Bed, Box3 } from './bed';
-import { DEFAULT_BRICK, FIT_NUMBERS, PLAY, fitOfNumber, makeBrickPart, rebuildBrick, type BrickSpec } from './bricks';
+import { DEFAULT_BRICK, FIT_NUMBERS, PLAY, fitOfNumber, makeBrickPart, rebuildBrick, studOfNumber, type BrickSpec } from './bricks';
 import { partBounds, type Part } from './model3d';
 import { buildFinal, type FinalModel } from './printExport';
 
@@ -108,18 +108,18 @@ export function arrange(models: FinalModel[], bed: Bed): FinalModel {
  * Jeden Stein neu erzeugen: mit der Passung, und bei "ein Stück" ohne Spiel an den Seiten; dort werden gestapelte Steine
  * (nicht auf dem Bett) massiv, denn ihr Hohlraum wäre vom Stein darunter verschlossen.
  */
-export async function fittedParts(parts: Part[], fit: number, layout: BrickLayout = 'single'): Promise<Part[]> {
+export async function fittedParts(parts: Part[], fit: number, layout: BrickLayout = 'single', studD = studOfNumber(undefined)): Promise<Part[]> {
   const one = layout === 'one';
-  return Promise.all(parts.map((p) => (p.brick ? rebuildBrick(p, fit, one ? 0 : PLAY, one && p.z > TOUCH) : Promise.resolve(p))));
+  return Promise.all(parts.map((p) => (p.brick ? rebuildBrick(p, fit, one ? 0 : PLAY, one && p.z > TOUCH, studD) : Promise.resolve(p))));
 }
 
 /** Das endgültige Netz einer Arbeit mit Steinen und die Körper, mit denen es gebaut wurde (für die Druckprüfung). */
-export async function buildBrickModel(parts: Part[], bed: Bed, layout: BrickLayout, fit: number): Promise<{ parts: Part[]; model: FinalModel | null | 'error' }> {
+export async function buildBrickModel(parts: Part[], bed: Bed, layout: BrickLayout, fit: number, studD = studOfNumber(undefined)): Promise<{ parts: Part[]; model: FinalModel | null | 'error' }> {
   if (layout === 'one') {
-    const used = await fittedParts(parts, fit, 'one');
+    const used = await fittedParts(parts, fit, 'one', studD);
     return { parts: used, model: await buildFinal(used) };
   }
-  const used = await fittedParts(parts, fit);
+  const used = await fittedParts(parts, fit, 'single', studD);
   const models: FinalModel[] = [];
   for (const group of brickGroups(used)) {
     const m = await buildFinal(group);
@@ -129,12 +129,22 @@ export async function buildBrickModel(parts: Part[], bed: Bed, layout: BrickLayo
   return { parts: used, model: models.length ? arrange(models, bed) : null };
 }
 
-/** Passprobe: fünf 2 x 2 Steine nebeneinander, von links (locker, Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. */
+/** Passprobe (Unterseite): fünf 2 x 2 Steine nebeneinander, von links (locker, Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. */
 export async function fitTest(bed: Bed): Promise<FinalModel | null | 'error'> {
   const spec: BrickSpec = { ...DEFAULT_BRICK, rows: ['oo', 'oo'] };
+  return testRow(bed, (n) => makeBrickPart(spec, fitOfNumber(n), PLAY, n));
+}
+
+/** Noppen-Passprobe: fünf flache 2 x 2 Platten, von links (dünne Noppen, Nummer 1) nach rechts (dicke, Nummer 5). */
+export async function studTest(bed: Bed): Promise<FinalModel | null | 'error'> {
+  const spec: BrickSpec = { ...DEFAULT_BRICK, rows: ['oo', 'oo'], height: 'plate' };
+  return testRow(bed, (n) => makeBrickPart(spec, 0, PLAY, n, false, studOfNumber(n)));
+}
+
+async function testRow(bed: Bed, make: (n: number) => Promise<Part>): Promise<FinalModel | null | 'error'> {
   const models: FinalModel[] = [];
   for (const n of FIT_NUMBERS) {
-    const m = await buildFinal([await makeBrickPart(spec, fitOfNumber(n), PLAY, n)]);
+    const m = await buildFinal([await make(n)]);
     if (!m || m === 'error') return 'error';
     models.push(m);
   }

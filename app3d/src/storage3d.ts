@@ -42,8 +42,10 @@ export interface Design {
   figure?: true;
   /** Arbeit mit Klemmbausteinen: in der linken Leiste gibt es die Taste "Stein" (siehe bricks.ts) */
   bricks?: true;
-  /** Passwert (1–5) der Klemmbaustein-Arbeit: Nummer des passenden Probesteins, vom Kind eingetippt */
+  /** Passwert (1–5) der Klemmbaustein-Arbeit: Nummer des passenden Probesteins (Unterseite), vom Kind eingetippt */
   brickNumber?: number;
+  /** Noppenwert (1–5): Nummer der passenden Probeplatte (Noppen oben), vom Kind eingetippt */
+  studNumber?: number;
 }
 
 export type StoredDesign = Design & { profile: string };

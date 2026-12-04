@@ -6,7 +6,7 @@ import { ICONS } from '../../src/icons';
 import { openSaveDialog } from '../../src/saveDialog';
 import type { PrinterSettings } from './bed';
 import { brickGroups, buildBrickModel, hasBricks, type BrickLayout } from './brickExport';
-import { fitOfNumber } from './bricks';
+import { fitOfNumber, studOfNumber } from './bricks';
 import { figureCheck } from './figure';
 import { explain, openExportPanel, openLayoutChoice } from './dialogs3d';
 import type { Part } from './model3d';
@@ -25,9 +25,9 @@ export function busyOverlay(): { close: () => void } {
  * Liefert die gewählte Dateiart (zum Merken) oder null, wenn nichts exportiert wurde.
  * `figure`: Spielfigur – die Prüfung (30 mm, Überhang, lose Teile ...) sperrt den Export, bis alles in Ordnung ist.
  * Wenn etwas nicht geht, steht in einem Fenster, warum. Arbeiten mit Klemmbausteinen: einzeln oder als ein Stück,
- * jeder Stein mit der Passung zum Passwert `brickNumber` (1–5) der Arbeit.
+ * jeder Stein mit der Passung zum Passwert `brickNumber` und den Noppen zum Noppenwert `studNumber` (je 1–5) der Arbeit.
  */
-export async function exportParts(source: Part[], printer: PrinterSettings, format: ExportFormat, figure = false, brickNumber?: number): Promise<ExportFormat | null> {
+export async function exportParts(source: Part[], printer: PrinterSettings, format: ExportFormat, figure = false, brickNumber?: number, studNumber?: number): Promise<ExportFormat | null> {
   let layout: BrickLayout | null = null;
   if (!figure && hasBricks(source)) {
     layout = brickGroups(source).length > 1 ? await openLayoutChoice() : 'single';
@@ -36,7 +36,7 @@ export async function exportParts(source: Part[], printer: PrinterSettings, form
   const busy = busyOverlay();
   let parts = source;
   const model = await (layout
-    ? buildBrickModel(source, printer.bed, layout, fitOfNumber(brickNumber)).then((r) => {
+    ? buildBrickModel(source, printer.bed, layout, fitOfNumber(brickNumber), studOfNumber(studNumber)).then((r) => {
         parts = r.parts;
         return r.model;
       })

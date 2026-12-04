@@ -25,35 +25,39 @@ function toGrid(rows: string[]): Cell[][] {
 }
 
 /**
- * Passwert eingeben (1–5), die Zahl nennt die Lehrperson. Nichts ist vorausgewählt, der Haken geht erst nach dem
- * Antippen einer Zahl. null = abgebrochen.
+ * Passwert (Unterseite) und Noppenwert (oben) eingeben, je 1–5; die Zahlen nennt die Lehrperson. Nichts Neues ist
+ * vorausgewählt, der Haken geht erst, wenn beide gewählt sind. null = abgebrochen.
  */
-export function openFitNumber(current?: number): Promise<number | null> {
+export function openFitNumbers(current: { fit?: number; studs?: number } = {}): Promise<{ fit: number; studs: number } | null> {
   return new Promise((resolve) => {
     const o = overlay('overlay-dim');
     const panel = h('div', 'panel fit-panel');
-    let value = current;
-    const done = (v: number | null) => {
+    const value = { ...current };
+    const done = (v: { fit: number; studs: number } | null) => {
       o.close();
       resolve(v);
     };
-    const ok = button('btn send', ICONS.check, () => value !== undefined && done(value), 'Fertig');
+    const ok = button('btn send', ICONS.check, () => value.fit && value.studs && done({ fit: value.fit, studs: value.studs }), 'Fertig');
     const head = h('div', 'panel-head');
-    head.append(button('btn', ICONS.cross, () => done(null), 'Schließen'), h('div', 'brick-title', 'Passwert'), h('div', 'spacer'), ok);
-    const row = h('div', 'fit-row');
-    const chips = FIT_NUMBERS.map((n) => {
-      const b = button('fit-chip', String(n), () => {
-        value = n;
-        refresh();
-      }, `Passwert ${n}`);
-      row.append(b);
-      return b;
+    head.append(button('btn', ICONS.cross, () => done(null), 'Schließen'), h('div', 'brick-title', 'Deine zwei Zahlen'), h('div', 'spacer'), ok);
+    panel.append(head, h('div', 'fit-note', 'Welche Zahlen hat dir deine Lehrperson genannt?'));
+    const rows = ([['fit', 'Passwert'], ['studs', 'Noppenwert']] as const).map(([key, name]) => {
+      const row = h('div', 'fit-row');
+      const chips = FIT_NUMBERS.map((n) => {
+        const b = button('fit-chip', String(n), () => {
+          value[key] = n;
+          refresh();
+        }, `${name} ${n}`);
+        row.append(b);
+        return b;
+      });
+      panel.append(h('div', 'fit-caption', name), row);
+      return { key, chips };
     });
-    const refresh = (): void => {
-      chips.forEach((b, i) => b.classList.toggle('active', FIT_NUMBERS[i] === value));
-      ok.disabled = value === undefined;
-    };
-    panel.append(head, h('div', 'fit-note', 'Welche Zahl hat dir deine Lehrperson genannt?'), row);
+    function refresh(): void {
+      for (const { key, chips } of rows) chips.forEach((b, i) => select(b, FIT_NUMBERS[i] === value[key]));
+      ok.disabled = !value.fit || !value.studs;
+    }
     o.root.append(panel);
     refresh();
   });

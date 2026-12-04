@@ -13,10 +13,11 @@ import {
   rebuildBrick,
   sharesCell,
   snapBrick,
+  studOfNumber,
   trimRows,
   type BrickSpec,
 } from '../app3d/src/bricks';
-import { brickGroups, buildBrickModel, fitTest } from '../app3d/src/brickExport';
+import { brickGroups, buildBrickModel, fitTest, studTest } from '../app3d/src/brickExport';
 import { buildZip3d, createBrickDesign, packDesign, unpackDesign } from '../app3d/src/designIO';
 import { createPart, partBounds, type Part } from '../app3d/src/model3d';
 import { supportHeight } from '../app3d/src/support';
@@ -195,6 +196,38 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect(FIT_NUMBERS.map(fitOfNumber)).toEqual([-0.1, -0.05, 0, 0.05, 0.1]);
     expect(fitOfNumber(undefined)).toBe(0);
     expect(fitOfNumber(9)).toBe(0);
+  });
+
+  it('Noppenwert 1–5 bedeutet 5,0 bis 5,4 mm, ohne Zahl gilt die mittlere', () => {
+    expect(FIT_NUMBERS.map(studOfNumber)).toEqual([5, 5.1, 5.2, 5.3, 5.4]);
+    expect(studOfNumber(undefined)).toBe(5.2);
+    expect(studOfNumber(0)).toBe(5.2);
+  });
+
+  it('der Noppenwert ändert nur die Noppen, der Passwert nur die Unterseite', async () => {
+    // eine Noppe (1 x 1): ihr Durchmesser ist die Breite aller Punkte oberhalb des Steins
+    const stud = async (fit: number, studNo?: number): Promise<number> => {
+      const r = await buildBrickModel([await makeBrickPart(spec(['o']))], bed, 'single', fit, studOfNumber(studNo));
+      const m = r.model as FinalModel;
+      const top = Math.max(...m.pos.filter((_, i) => i % 3 === 2));
+      const xs = m.pos.filter((_, i) => i % 3 === 0 && Math.abs(m.pos[i + 2] - top) < 0.01);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    for (const n of FIT_NUMBERS) expect(await stud(0, n)).toBeCloseTo(studOfNumber(n), 2);
+    expect(await stud(-0.1, 3)).toBeCloseTo(await stud(0.1, 3), 4);
+    // am Bildschirm bleibt das Normmaß: der Körper selbst ändert sich durch die Zahlen nicht
+    expect((await makeBrickPart(DEFAULT_BRICK)).h).toBeCloseTo(BODY_HEIGHT.brick + STUD_H, 2);
+  });
+
+  it('Noppen-Passprobe: fünf flache Platten mit immer dickeren Noppen', async () => {
+    const f = (await studTest(bed)) as FinalModel;
+    expect(f.components).toHaveLength(5);
+    for (const c of f.components) expect(c.max[2] - c.min[2]).toBeCloseTo(BODY_HEIGHT.plate + STUD_H, 2);
+    expect(printCheck([], f, bed, 0.4)).toMatchObject({ outside: false, floating: false });
+  });
+
+  it('Noppenwert wird mit der Arbeit gespeichert', () => {
+    expect(packDesign({ id: 'a', created: 1, bricks: true, brickNumber: 3, studNumber: 5 }, []).studNumber).toBe(5);
   });
 
   it('Passwert wird mit der Arbeit gespeichert', () => {

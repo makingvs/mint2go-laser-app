@@ -5,7 +5,7 @@ import { downloadFile, saveFile } from '../../src/exporter';
 import { ICONS } from '../../src/icons';
 import { openSaveDialog } from '../../src/saveDialog';
 import { bedCorner, shareMime, toStl } from './printExport';
-import { fitTest } from './brickExport';
+import { fitTest, studTest } from './brickExport';
 import { buildZip3d } from './designIO';
 import { storage, type ExportFormat, type Settings } from './storage3d';
 
@@ -99,15 +99,13 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
     exportResult,
   );
 
-  // Klemmbausteine: die Passprobe sind fünf 2 x 2 Steine von locker (1 Mulde) bis fest (5 Mulden)
-  const fitResult = h('p', 'hint', 'Passprobe drucken und den Stein mit dem besten Halt suchen. Die Zahl seiner Mulden vorn (1 = locker, 5 = fest) ist der Passwert: Nenne sie den Kindern. Sie tippen sie bei jedem neuen Klemmbaustein-Projekt ein.');
-  const fitBlock = h('div', 'tform-block');
-  fitBlock.append(
-    h('b', '', 'Klemmbausteine'),
-    button('chip', 'Passprobe exportieren', async () => {
-      const model = await fitTest(s.bed).catch(() => 'error' as const);
+  // Klemmbausteine: zwei Probedrucke, je fünf Teile mit 1–5 Mulden vorn: Passwert (Unterseite) und Noppenwert (oben)
+  const probe = (label: string, build: typeof fitTest, hint: string): HTMLElement[] => {
+    const result = h('p', 'hint', hint);
+    const start = button('chip', label, async () => {
+      const model = await build(s.bed).catch(() => 'error' as const);
       if (!model || model === 'error') {
-        fitResult.textContent = 'Die Passprobe konnte nicht berechnet werden.';
+        result.textContent = 'Die Probe konnte nicht berechnet werden.';
         return;
       }
       const data = toStl(model, bedCorner(s.bed));
@@ -116,8 +114,14 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
         onSave: (name) => void saveFile(name, data, shareMime('stl')),
         onDownload: (name) => downloadFile(name, data, shareMime('stl')),
       });
-    }),
-    fitResult,
+    });
+    return [start, result];
+  };
+  const fitBlock = h('div', 'tform-block');
+  fitBlock.append(
+    h('b', '', 'Klemmbausteine'),
+    ...probe('Passprobe exportieren', fitTest, 'Unterseite: Passprobe (fünf Steine) drucken und den suchen, der unten am besten hält. Die Zahl seiner Mulden vorn (1 = locker, 5 = fest) ist der Passwert.'),
+    ...probe('Noppen-Passprobe exportieren', studTest, 'Oben: Noppen-Passprobe (fünf flache Platten) drucken, auf jede einen Stein stecken. Die Mulden der Platte mit dem besten Halt (1 = 5,0 mm, locker; 5 = 5,4 mm, fest) sind der Noppenwert. Beide Zahlen tippen die Kinder bei jedem neuen Klemmbaustein-Projekt ein.'),
   );
 
   const save = button('btn send', ICONS.check, async () => {
