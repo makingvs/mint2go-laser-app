@@ -7,6 +7,7 @@ import { openSaveDialog } from '../../src/saveDialog';
 import { bedCorner, shareMime, toStl } from './printExport';
 import { fitTest, studTest } from './brickExport';
 import { buildZip3d } from './designIO';
+import { openShareTest } from './shareTest';
 import { storage, type ExportFormat, type Settings } from './storage3d';
 
 /** Häufige Drucker (Breite × Tiefe × Höhe des Bauraums in mm). */
@@ -124,6 +125,13 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
     ...probe('Noppen-Passprobe exportieren', studTest, 'Oben: Noppen-Passprobe (fünf flache Platten) drucken, auf jede einen Stein stecken. Die Mulden der Platte mit dem besten Halt (1 = 5,0 mm, locker; 5 = 5,4 mm, fest) sind der Noppenwert. Beide Zahlen tippen die Kinder bei jedem neuen Klemmbaustein-Projekt ein.'),
   );
 
+  const shareBlock = h('div', 'tform-block');
+  shareBlock.append(
+    h('b', '', 'Senden'),
+    button('chip', 'Sende-Test', () => openShareTest()),
+    h('p', 'hint', 'Wenn LocalSend im Teilen-Menü fehlt: Probe-Datei auf vier Arten teilen und sehen, bei welcher LocalSend erscheint.'),
+  );
+
   const save = button('btn send', ICONS.check, async () => {
     try {
       const saved = await storage.putSettings(s);
@@ -153,6 +161,7 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
     hint,
     fitBlock,
     exportBlock,
+    shareBlock,
     reset,
   );
   panel.append(head, form);
