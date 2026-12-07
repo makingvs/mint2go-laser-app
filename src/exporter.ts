@@ -14,8 +14,9 @@ export async function saveFile(name: string, data: BlobPart, mime: string): Prom
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.maxTouchPoints > 1 && typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
     try {
-      // NUR die Datei teilen: aus einem Titel macht das iPad ein zweites Teil, das z. B. LocalSend als eigene .txt-Datei mitschickt
-      await nav.share({ files: [file] });
+      // Den Titel NICHT entfernen: erst durch diesen Textteil bot das iPad LocalSend im Teilen-Menü an. Preis dafür: LocalSend
+      // schickt ihn als kleine .txt-Datei mit dem Dateinamen mit.
+      await nav.share({ files: [file], title: name });
       return 'shared';
     } catch (e) {
       if ((e as DOMException)?.name === 'AbortError') return 'cancelled';
