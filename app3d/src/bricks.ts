@@ -14,6 +14,8 @@ export const CEIL = 1.0; // Deckel über dem Hohlraum
 export const TUBE_OD = 6.5; // Rohre unter Steinen ab 2 x 2: klemmen die Noppen darunter
 export const TUBE_ID = 4.8;
 export const PIN_D = 3.0; // Zapfen unter einreihigen Steinen
+export const WEB_W = 1.0; // Stege am Boden: Breite ...
+export const WEB_H = 0.6; // ... und Höhe (drei Druckschichten)
 export const HOLE_D = 4.9; // Loch quer durch den Stein
 export const HOLE_Z = 5.8; // Mitte des Lochs über der Unterseite
 const SLOPE_LIP = 2.0; // Höhe der vorderen Kante eines Dachsteins
@@ -203,6 +205,23 @@ function build(m: ManifoldToplevel, s: BrickSpec, fit: number, play: number, mar
 
     const solid: Manifold[] = [body];
     if (ribs.length) solid.push(keep(union(ribs).intersect(outer))); // nichts ragt aus dem Stein heraus
+
+    // Stege am Boden verbinden die sonst einzeln stehenden Rohre und Zapfen mit dem Rand, damit sie beim Drucken haften.
+    // Sie liegen auf den Rasterlinien zwischen zwei Feldern, also zwischen den Noppen des Steins darunter.
+    const bar = (w: number, d: number, x: number, y: number): Manifold => keep(keep(m.Manifold.cube([w, d, WEB_H], true)).translate(x, y, WEB_H / 2));
+    const webs: Manifold[] = [];
+    for (const c of list) {
+      if (filled(s, c.c + 1, c.r)) webs.push(bar(WEB_W, PITCH, vx(c.c + 1), c.y));
+      if (filled(s, c.c, c.r + 1)) webs.push(bar(PITCH, WEB_W, c.x, vy(c.r + 1)));
+    }
+    if (webs.length) {
+      let web = keep(union(webs).intersect(outer));
+      const bores: Manifold[] = []; // die Rohre bleiben innen offen
+      for (let i = 1; i < nx; i++)
+        for (let j = 1; j < ny; j++) if (tubeAt(i, j)) bores.push(cylinder(H, TUBE_ID, vx(i), vy(j), -0.5));
+      if (bores.length) web = keep(web.subtract(union(bores)));
+      solid.push(web);
+    }
     const studs = list.filter((c) => c.stud).map((c) => cylinder(STUD_H + 0.01, studD, c.x, c.y, H - 0.01));
     if (studs.length) solid.push(union(studs));
     let result = union(solid);

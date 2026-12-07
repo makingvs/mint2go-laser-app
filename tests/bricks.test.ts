@@ -17,6 +17,7 @@ import {
   trimRows,
   type BrickSpec,
 } from '../app3d/src/bricks';
+import { loadManifold, toManifold } from '../app3d/src/csg';
 import { brickGroups, buildBrickModel, fitTest, studTest } from '../app3d/src/brickExport';
 import { buildZip3d, createBrickDesign, packDesign, unpackDesign } from '../app3d/src/designIO';
 import { createPart, partBounds, type Part } from '../app3d/src/model3d';
@@ -99,6 +100,38 @@ describe('Stein: Maße im Noppenraster', () => {
     const tight = await solid(await makeBrickPart(DEFAULT_BRICK, 0.2));
     expect(volume(tight)).toBeGreaterThan(volume(loose));
     expect((await makeBrickPart(DEFAULT_BRICK, 0, 0)).w).toBeCloseTo(32, 3);
+  });
+});
+
+describe('Stege am Boden (Haftung beim Drucken)', () => {
+  /** Schnitt durch den Stein in der Höhe z über der Unterseite: Zahl der Stücke und Fläche in Kreisen um die Punkte. */
+  async function layer(sp: BrickSpec, z: number, circles: [number, number][] = [], r = 0): Promise<{ pieces: number; inside: number }> {
+    const m = await loadManifold();
+    const man = toManifold(m, await makeBrickPart(sp))!;
+    const cut = man.slice(man.boundingBox().min[2] + z);
+    const parts = cut.decompose();
+    let inside = 0;
+    for (const [x, y] of circles) inside += m.CrossSection.circle(r, 48).translate(x, y).intersect(cut).area();
+    return { pieces: parts.length, inside };
+  }
+  const centres = (sp: BrickSpec): [number, number][] => cells(sp).map((c) => [c.x, c.y]);
+
+  it('die erste Schicht ist ein einziges Stück (Rohre und Zapfen hängen am Rand)', async () => {
+    const variants = [['oo', 'oo'], ['oooo', 'oooo'], ['oooo'], ['oo'], ['o..', 'o..', 'ooo'], ['oooo', 'oooo', 'oooo', 'oooo']].map((rows) => spec(rows));
+    variants.push(spec(['oo', 'oo'], { form: 'round' }), spec(['oooo', 'oooo'], { form: 'slope' }), spec(['oooo'], { hole: true }));
+    for (const sp of variants) expect((await layer(sp, 0.1)).pieces, `${sp.form} ${sp.rows.join('/')}`).toBe(1);
+  });
+
+  it('darüber stehen die Rohre wieder frei: die Stege sind nur flach', async () => {
+    expect((await layer(spec(['oo', 'oo']), 1.2)).pieces).toBe(2); // Rand und Rohr
+  });
+
+  it('die Stege lassen Platz für die Noppen darunter und die Rohre innen offen', async () => {
+    for (const rows of [['oo', 'oo'], ['oooo'], ['oooo', 'oooo']]) {
+      const sp = spec(rows);
+      expect((await layer(sp, 0.3, centres(sp), 2.35)).inside, rows.join('/')).toBeCloseTo(0, 1);
+    }
+    expect((await layer(spec(['oo', 'oo']), 0.3, [[0, 0]], 2.3)).inside).toBeCloseTo(0, 1);
   });
 });
 
