@@ -99,11 +99,11 @@ export function openTeacher(current: Settings, onSaved: (s: Settings) => void): 
     exportResult,
   );
 
-  // Klemmbausteine: eine Passprobe für Unterseite und Noppen zusammen (fünf Paare mit 1–5 Mulden vorn)
+  // Klemmbausteine: eine Passprobe für Unterseite und Noppen zusammen (fünf Steine mit 1–5 Mulden vorn), geprüft mit gekauften Steinen
   const probeResult = h(
     'p',
     'hint',
-    'Fünf Paare drucken (je zwei gleiche Steine) und bei jedem Paar einen Stein auf den anderen stecken. Die Mulden vorn beim Paar mit dem besten Halt (1 = locker, 5 = fest) sind die Zahl für Passwert UND Noppenwert. Beide Zahlen tippen die Kinder bei jedem neuen Klemmbaustein-Projekt ein (hält es unten gut, oben aber nicht, darf der Noppenwert eine andere Zahl sein).',
+    'Fünf Steine drucken und mit gekauften Steinen prüfen. Unten: den gedruckten Stein auf die Noppen eines gekauften stecken. Oben: einen gekauften Stein auf die gedruckten Noppen stecken. Die Mulden vorn beim Stein mit dem besten Halt (1 = locker, 5 = fest) sind unten der Passwert und oben der Noppenwert; die zwei Zahlen dürfen verschieden sein. Beide tippen die Kinder bei jedem neuen Klemmbaustein-Projekt ein.',
   );
   const fitBlock = h('div', 'tform-block');
   fitBlock.append(

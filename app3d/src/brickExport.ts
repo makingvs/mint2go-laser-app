@@ -131,9 +131,11 @@ export async function buildBrickModel(parts: Part[], bed: Bed, layout: BrickLayo
 }
 
 /**
- * Passprobe: Unterseite UND Noppen zusammen. Fünf Paare 2 x 2 Steine nebeneinander (je zwei gleiche), von links (locker,
- * Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. Jeder Stein ist genau der Stein, den ein Modell mit
- * Passwert = Noppenwert = Nummer bekäme. Zum Prüfen wird der eine Stein eines Paares auf den anderen gesteckt.
+ * Passprobe für echte Klemmbausteine: Unterseite UND Noppen an denselben Steinen. Fünf 2 x 2 Steine nebeneinander, von links
+ * (locker, Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. Stein n ist genau der Stein, den ein
+ * Modell mit Passwert n und Noppenwert n bekäme. Geprüft wird mit einem gekauften Stein: unten auf dessen Noppen (beste
+ * Nummer = Passwert) und oben ein gekaufter Stein auf die gedruckten Noppen (beste Nummer = Noppenwert); die zwei Nummern
+ * dürfen verschieden sein.
  */
 export async function fitTest(bed: Bed): Promise<FinalModel | null | 'error'> {
   const spec: BrickSpec = { ...DEFAULT_BRICK, rows: ['oo', 'oo'] };
@@ -141,7 +143,7 @@ export async function fitTest(bed: Bed): Promise<FinalModel | null | 'error'> {
   for (const n of FIT_NUMBERS) {
     const m = await buildFinal([await makeBrickPart(spec, fitOfNumber(n), PLAY, n, false, studOfNumber(n))]);
     if (!m || m === 'error') return 'error';
-    models.push(m, m);
+    models.push(m);
   }
   return arrange(models, bed);
 }

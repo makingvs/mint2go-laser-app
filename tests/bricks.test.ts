@@ -262,16 +262,15 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect(packDesign({ id: d.id, created: 1, bricks: true, brickNumber: 4 }, []).brickNumber).toBe(4);
   });
 
-  it('Passprobe: fünf Paare 2 x 2 Steine, von locker nach fest (Unterseite und Noppen zusammen)', async () => {
+  it('Passprobe: fünf 2 x 2 Steine, von locker nach fest (Unterseite und Noppen zusammen)', async () => {
     const f = (await fitTest(bed)) as FinalModel;
-    expect(f.components).toHaveLength(10);
+    expect(f.components).toHaveLength(5);
     for (const c of f.components) expect(c.max[2] - c.min[2]).toBeCloseTo(BODY_HEIGHT.brick + STUD_H, 2);
     expect(printCheck([], f, bed, 0.4)).toMatchObject({ outside: false, floating: false });
-    // zwei Steine eines Paares liegen nebeneinander und sind gleich groß; die Paare folgen einander von links nach rechts
-    for (let n = 0; n < 5; n++) {
-      const [a, b] = [f.components[2 * n], f.components[2 * n + 1]];
-      expect(b.max[0] - b.min[0]).toBeCloseTo(a.max[0] - a.min[0], 3);
-      if (n) expect(a.min[0]).toBeGreaterThan(f.components[2 * n - 1].max[0]);
+    // die Steine folgen einander von links nach rechts und sind gleich groß
+    for (let n = 1; n < 5; n++) {
+      expect(f.components[n].min[0]).toBeGreaterThan(f.components[n - 1].max[0]);
+      expect(f.components[n].max[0] - f.components[n].min[0]).toBeCloseTo(f.components[0].max[0] - f.components[0].min[0], 3);
     }
   });
 
