@@ -18,7 +18,7 @@ import {
   type BrickSpec,
 } from '../app3d/src/bricks';
 import { loadManifold, toManifold } from '../app3d/src/csg';
-import { brickGroups, buildBrickModel, fitTest, studTest } from '../app3d/src/brickExport';
+import { brickGroups, buildBrickModel, fitTest } from '../app3d/src/brickExport';
 import { buildZip3d, createBrickDesign, packDesign, unpackDesign } from '../app3d/src/designIO';
 import { createPart, partBounds, type Part } from '../app3d/src/model3d';
 import { supportHeight } from '../app3d/src/support';
@@ -252,13 +252,6 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect((await makeBrickPart(DEFAULT_BRICK)).h).toBeCloseTo(BODY_HEIGHT.brick + STUD_H, 2);
   });
 
-  it('Noppen-Passprobe: fünf flache Platten mit immer dickeren Noppen', async () => {
-    const f = (await studTest(bed)) as FinalModel;
-    expect(f.components).toHaveLength(5);
-    for (const c of f.components) expect(c.max[2] - c.min[2]).toBeCloseTo(BODY_HEIGHT.plate + STUD_H, 2);
-    expect(printCheck([], f, bed, 0.4)).toMatchObject({ outside: false, floating: false });
-  });
-
   it('Noppenwert wird mit der Arbeit gespeichert', () => {
     expect(packDesign({ id: 'a', created: 1, bricks: true, brickNumber: 3, studNumber: 5 }, []).studNumber).toBe(5);
   });
@@ -269,9 +262,17 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect(packDesign({ id: d.id, created: 1, bricks: true, brickNumber: 4 }, []).brickNumber).toBe(4);
   });
 
-  it('Passprobe: fünf Steine nebeneinander, von locker nach fest', async () => {
+  it('Passprobe: fünf Paare 2 x 2 Steine, von locker nach fest (Unterseite und Noppen zusammen)', async () => {
     const f = (await fitTest(bed)) as FinalModel;
-    expect(f.components).toHaveLength(5);
+    expect(f.components).toHaveLength(10);
+    for (const c of f.components) expect(c.max[2] - c.min[2]).toBeCloseTo(BODY_HEIGHT.brick + STUD_H, 2);
+    expect(printCheck([], f, bed, 0.4)).toMatchObject({ outside: false, floating: false });
+    // zwei Steine eines Paares liegen nebeneinander und sind gleich groß; die Paare folgen einander von links nach rechts
+    for (let n = 0; n < 5; n++) {
+      const [a, b] = [f.components[2 * n], f.components[2 * n + 1]];
+      expect(b.max[0] - b.min[0]).toBeCloseTo(a.max[0] - a.min[0], 3);
+      if (n) expect(a.min[0]).toBeGreaterThan(f.components[2 * n - 1].max[0]);
+    }
   });
 
   it('Speichern und ZIP behalten die Steine', async () => {
