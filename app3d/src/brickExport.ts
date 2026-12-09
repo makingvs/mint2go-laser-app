@@ -1,6 +1,7 @@
 // Export einer Arbeit mit Klemmbausteinen: entweder "ein Stück" (alle Steine verschmolzen, ohne Spiel dazwischen)
 // oder "einzeln" (jeder Stein mit seinen Aufsätzen flach nebeneinander auf dem Druckbett, zum Zusammenstecken).
-// Beim Export bekommt jeder Stein die Passung zum Passwert der Arbeit. Dazu die Passprobe.
+// Beim Export bekommt jeder Stein die Passung zum Passwert und die Noppen zum Noppenwert der Arbeit. Dazu die Passprobe
+// (Unterseite und Noppen zusammen).
 import type { Bed, Box3 } from './bed';
 import { DEFAULT_BRICK, FIT_NUMBERS, PLAY, fitOfNumber, makeBrickPart, rebuildBrick, studOfNumber, type BrickSpec } from './bricks';
 import { partBounds, type Part } from './model3d';
@@ -129,22 +130,18 @@ export async function buildBrickModel(parts: Part[], bed: Bed, layout: BrickLayo
   return { parts: used, model: models.length ? arrange(models, bed) : null };
 }
 
-/** Passprobe (Unterseite): fünf 2 x 2 Steine nebeneinander, von links (locker, Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. */
+/**
+ * Passprobe für echte Klemmbausteine: Unterseite UND Noppen an denselben Steinen. Fünf 2 x 2 Steine nebeneinander, von links
+ * (locker, Nummer 1) nach rechts (fest, Nummer 5); die Nummer sind die Mulden vorn. Stein n ist genau der Stein, den ein
+ * Modell mit Passwert n und Noppenwert n bekäme. Geprüft wird mit einem gekauften Stein: unten auf dessen Noppen (beste
+ * Nummer = Passwert) und oben ein gekaufter Stein auf die gedruckten Noppen (beste Nummer = Noppenwert); die zwei Nummern
+ * dürfen verschieden sein.
+ */
 export async function fitTest(bed: Bed): Promise<FinalModel | null | 'error'> {
   const spec: BrickSpec = { ...DEFAULT_BRICK, rows: ['oo', 'oo'] };
-  return testRow(bed, (n) => makeBrickPart(spec, fitOfNumber(n), PLAY, n));
-}
-
-/** Noppen-Passprobe: fünf flache 2 x 2 Platten, von links (dünne Noppen, Nummer 1) nach rechts (dicke, Nummer 5). */
-export async function studTest(bed: Bed): Promise<FinalModel | null | 'error'> {
-  const spec: BrickSpec = { ...DEFAULT_BRICK, rows: ['oo', 'oo'], height: 'plate' };
-  return testRow(bed, (n) => makeBrickPart(spec, 0, PLAY, n, false, studOfNumber(n)));
-}
-
-async function testRow(bed: Bed, make: (n: number) => Promise<Part>): Promise<FinalModel | null | 'error'> {
   const models: FinalModel[] = [];
   for (const n of FIT_NUMBERS) {
-    const m = await buildFinal([await make(n)]);
+    const m = await buildFinal([await makeBrickPart(spec, fitOfNumber(n), PLAY, n, false, studOfNumber(n))]);
     if (!m || m === 'error') return 'error';
     models.push(m);
   }

@@ -18,7 +18,7 @@ import {
   type BrickSpec,
 } from '../app3d/src/bricks';
 import { loadManifold, toManifold } from '../app3d/src/csg';
-import { brickGroups, buildBrickModel, fitTest, studTest } from '../app3d/src/brickExport';
+import { brickGroups, buildBrickModel, fitTest } from '../app3d/src/brickExport';
 import { buildZip3d, createBrickDesign, packDesign, unpackDesign } from '../app3d/src/designIO';
 import { createPart, partBounds, type Part } from '../app3d/src/model3d';
 import { supportHeight } from '../app3d/src/support';
@@ -252,13 +252,6 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect((await makeBrickPart(DEFAULT_BRICK)).h).toBeCloseTo(BODY_HEIGHT.brick + STUD_H, 2);
   });
 
-  it('Noppen-Passprobe: fünf flache Platten mit immer dickeren Noppen', async () => {
-    const f = (await studTest(bed)) as FinalModel;
-    expect(f.components).toHaveLength(5);
-    for (const c of f.components) expect(c.max[2] - c.min[2]).toBeCloseTo(BODY_HEIGHT.plate + STUD_H, 2);
-    expect(printCheck([], f, bed, 0.4)).toMatchObject({ outside: false, floating: false });
-  });
-
   it('Noppenwert wird mit der Arbeit gespeichert', () => {
     expect(packDesign({ id: 'a', created: 1, bricks: true, brickNumber: 3, studNumber: 5 }, []).studNumber).toBe(5);
   });
@@ -269,9 +262,16 @@ describe('Steine in der Arbeit: Stapeln, Export, Speichern', () => {
     expect(packDesign({ id: d.id, created: 1, bricks: true, brickNumber: 4 }, []).brickNumber).toBe(4);
   });
 
-  it('Passprobe: fünf Steine nebeneinander, von locker nach fest', async () => {
+  it('Passprobe: fünf 2 x 2 Steine, von locker nach fest (Unterseite und Noppen zusammen)', async () => {
     const f = (await fitTest(bed)) as FinalModel;
     expect(f.components).toHaveLength(5);
+    for (const c of f.components) expect(c.max[2] - c.min[2]).toBeCloseTo(BODY_HEIGHT.brick + STUD_H, 2);
+    expect(printCheck([], f, bed, 0.4)).toMatchObject({ outside: false, floating: false });
+    // die Steine folgen einander von links nach rechts und sind gleich groß
+    for (let n = 1; n < 5; n++) {
+      expect(f.components[n].min[0]).toBeGreaterThan(f.components[n - 1].max[0]);
+      expect(f.components[n].max[0] - f.components[n].min[0]).toBeCloseTo(f.components[0].max[0] - f.components[0].min[0], 3);
+    }
   });
 
   it('Speichern und ZIP behalten die Steine', async () => {
